@@ -9,7 +9,8 @@
 #   --all / --rootless / --rootfull / --roothide / --trollfools   scheme(s) to
 #                                     build (default --all)
 #   --debug                           build with MSGP_DIAG=1, and ship every .deb
-#                                     sitting in test/ alongside the tweak
+#                                     sitting in test/ alongside the tweak, and
+#                                     keep the on-device inspector at its latest
 #
 # An IPA build also injects MSGPNotifyBridge.dylib into Messenger's
 # notification service extension, which is what makes a push show its real
@@ -32,6 +33,7 @@
 # older iOS, asking which device when several are connected.
 
 import copy
+import json
 import os
 import platform
 import plistlib
@@ -41,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import ClassVar
@@ -101,6 +104,114 @@ class Log:
     @staticmethod
     def blank():
         print()
+
+
+class Inspector:
+    # The on-device inspector a --debug build carries, so a phone that cannot be
+    # reached over SSH can still be read live. Its own releases are the source of
+    # truth: the copy in test/ is used only when it is the one the latest release
+    # names, so a build never quietly ships a stale inspector. Losing the network
+    # costs freshness, then the inspector, never the build.
+    LATEST = "https://api.github.com/repos/shajon-dev/FLEXing-MCP/releases/latest"
+
+    def __init__(self, paths):
+        self.dir = paths.ipa_in.parent
+
+    # Only the offline fallback, so the ordering is by name.
+    # shortcut: v1.5.9 sorts above v1.5.10, upgrade when a tenth patch ships.
+    def _newest_local(self):
+        debs = sorted(self.dir.glob("FLEXing-MCP*.deb"))
+        rootless = [deb for deb in debs if deb.name.endswith("-rootless.deb")]
+        chosen = rootless or debs
+        return chosen[-1] if chosen else None
+
+    # Anonymous GitHub API calls are capped at sixty an hour for the whole
+    # machine, which a day of builds and issue work exhausts. gh is already a
+    # dependency here, so its token lifts that; without it the call still works
+    # until the cap.
+    @staticmethod
+    def _token():
+        gh = shutil.which("gh")
+        if not gh:
+            return None
+        try:
+            done = subprocess.run([gh, "auth", "token"], capture_output=True,
+                                  text=True, timeout=15)
+        except Exception:
+            return None
+        return done.stdout.strip() or None
+
+    @staticmethod
+    def _get(url, timeout, token=None):
+        # A generic agent: GitHub rejects an API request that sends none, and
+        # nothing about this machine or its owner belongs in the header.
+        headers = {"User-Agent": "messenger-plus-build"}
+        # Only on the API call. An asset download redirects to GitHub's storage
+        # host, and urllib carries headers across a redirect.
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+
+    # The asset the latest release names, rather than a version parsed out of a
+    # file name: the release decides what "latest" means, and its tags have
+    # carried both a +mcp suffix and plain numbers.
+    def _latest_asset(self):
+        release = json.loads(
+            self._get(self.LATEST, 20, self._token()).decode("utf-8"))
+        assets = [a for a in release.get("assets", [])
+                  if str(a.get("name", "")).endswith(".deb")]
+        rootless = [a for a in assets if a["name"].endswith("-rootless.deb")]
+        asset = (rootless or assets or [None])[0]
+        if not asset:
+            raise RuntimeError("the latest release carries no .deb")
+        return asset["name"], asset["browser_download_url"]
+
+    def deb(self):
+        # FLEX_DEB=<path to a .deb> pins one, and is the only way to use a build
+        # from outside test/.
+        override = os.environ.get("FLEX_DEB")
+        if override:
+            if not Path(override).is_file():
+                raise SystemExit("error: FLEX_DEB=" + override + " is not a file.")
+            return Path(override)
+
+        local = self._newest_local()
+
+        try:
+            name, url = self._latest_asset()
+        except Exception as error:
+            if local:
+                Log.warn("Could not reach the inspector's releases (" + str(error) +
+                         "); using " + local.name + ", which may be behind.")
+                return local
+            Log.warn("Could not reach the inspector's releases (" + str(error) +
+                     "); building without it.")
+            return None
+
+        target = self.dir / name
+        if target.is_file():
+            return target
+
+        if local:
+            Log.info(local.name + " is not the current release.")
+
+        try:
+            Log.info("Fetching the inspector: " + name)
+            self.dir.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(self._get(url, 180))
+            return target
+        except Exception as error:
+            # A part-written file would be injected as a broken package.
+            target.unlink(missing_ok=True)
+            if local:
+                Log.warn("Could not fetch " + name + " (" + str(error) +
+                         "); using " + local.name + " instead.")
+                return local
+            Log.warn("Could not fetch the inspector (" + str(error) +
+                     "); building without it.")
+            return None
 
 
 class Paths:
@@ -971,7 +1082,9 @@ class MessengerPlus:
         print("                relative paths, arm64e arch)")
         print("  --trollfools  Build the TrollFools zip only (dylib + bundle)")
         print("  --all         Build every variant: rootless, rootfull, roothide and TrollFools (default)")
-        print("  --debug       Build with MSGP_DIAG=1, and ship every .deb in test/ with it")
+        print("  --debug       Build with MSGP_DIAG=1, and ship every .deb in test/ with it;")
+        print("                the on-device inspector is kept in test/ at whatever")
+        print("                its latest release names. FLEX_DEB=<path> pins one.")
         print("  --ipa         Inject the rootless .deb into test/com.facebook.Messenger.ipa with cyan")
         print("  --no-ipa      Build the .deb package(s) only (skip IPA injection)")
         print("  --install     Sign + install over USB (devicectl, then ideviceinstaller).")
@@ -1152,7 +1265,16 @@ class MessengerPlus:
         if build_trollfools and not labels:
             labels.append("rootless")
 
-        extras = self.paths.debug_debs() if debug else []
+        extras = []
+        if debug:
+            # Everything else dropped in test/, plus exactly one inspector. A
+            # superseded copy stays on disk, and shipping two builds of one
+            # package would install it twice and inject its dylibs twice.
+            inspector = Inspector(self.paths).deb()
+            extras = [deb for deb in self.paths.debug_debs()
+                      if not deb.name.startswith("FLEXing-MCP")]
+            if inspector:
+                extras.append(inspector)
         if extras:
             Log.section()
             Log.info("Debug build: shipping these alongside the tweak: "
