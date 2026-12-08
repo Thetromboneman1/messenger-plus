@@ -19,7 +19,7 @@
     %orig;
     MSGP_GUARD(@"callrec", {
         if (MSGPEnabled(MSGPKeyCallRecEnabled)) {
-            [MSGPCallRecorder.shared callDidBecomeActiveWithPeerName:nil];
+            [MSGPCallRecorder.shared callDidBecomeActive];
             [MSGPCallOverlay show];
         }
     });

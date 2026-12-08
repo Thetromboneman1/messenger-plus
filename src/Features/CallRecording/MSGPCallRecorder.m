@@ -1,12 +1,10 @@
 #import "MSGPCallRecorder.h"
 
-#import "MSGPCallRecordingStore.h"
 #import "MSGPlus.h"
 #import "MSGPPrefs.h"
 #import "MSGPTrace.h"
 
 #import <AudioToolbox/AudioToolbox.h>
-#import <AVFoundation/AVFoundation.h>
 #import <os/lock.h>
 #import <stdatomic.h>
 
@@ -18,28 +16,29 @@ NSNotificationName const MSGPCallRecordingStateDidChangeNotification =
 // The host renders call audio through a voice-processing audio unit. We learn
 // that unit's handle by rebinding AudioOutputUnitStart/Stop, then read its
 // output with a render-notify callback. The output element carries the audio
-// the user hears (the far side); the near-end mic is a second element.
+// the user hears (the far side).
 //
-// shortcut: this records the output mix (what plays on the call). Writing the
-// near-end mic as a second channel and mixing it in needs tuning against a live
-// call's real audio graph, so that is a device-calibration follow-up, not a
-// guess made here. The structure below captures one element cleanly; the
-// capture bus and channel layout are the only things that change when that
-// calibration lands.
+// shortcut: this records the output mix. Writing the near-end mic as a second
+// channel and mixing it needs tuning against a live call's audio graph, so that
+// is a device-calibration follow-up; here one element is captured cleanly.
 
 static OSStatus (*gOrigAudioOutputUnitStart)(AudioUnit);
 static OSStatus (*gOrigAudioOutputUnitStop)(AudioUnit);
 
 static os_unfair_lock gFileLock = OS_UNFAIR_LOCK_INIT;  // guards gFile open/close vs. writes
 static ExtAudioFileRef gFile;
-static AudioUnit _Atomic gActiveUnit;   // the call's audio unit, once seen
-static bool _Atomic gCapturing;         // the render notify should write frames
+// The currently running call unit, cleared the moment it stops. Only ever holds
+// a live unit, so AudioUnitGetProperty on it cannot land on a freed pointer.
+static AudioUnit _Atomic gActiveUnit;
+// The unit a render notify is already attached to: compared, never dereferenced,
+// so a stale value is harmless. Prevents a second notify on the same unit.
+static AudioUnit _Atomic gNotifyUnit;
+static bool _Atomic gCapturing;
 static const AudioUnitElement kOutputElement = 0;
 
 @interface MSGPCallRecorder ()
 @property (nonatomic) BOOL callActive;
 @property (nonatomic) BOOL wantRecording;   // asked to record, waiting for the unit if need be
-@property (nonatomic, copy, nullable) NSString *peerName;
 @property (nonatomic, copy, nullable) NSURL *currentURL;
 @property (nonatomic) CFAbsoluteTime startTime;
 @end
@@ -63,7 +62,7 @@ static OSStatus MSGPRenderNotify(void *refCon, AudioUnitRenderActionFlags *flags
     if (!atomic_load_explicit(&gCapturing, memory_order_acquire)) return noErr;
 
     // trylock, never block the audio thread: a stop in progress holds the lock
-    // while it disposes the file, and dropping a buffer is better than a stall.
+    // while it disposes the file, and dropping a buffer beats a stall.
     if (os_unfair_lock_trylock(&gFileLock)) {
         if (gFile) ExtAudioFileWriteAsync(gFile, frames, data);
         os_unfair_lock_unlock(&gFileLock);
@@ -82,12 +81,9 @@ static OSStatus MSGPAudioOutputUnitStart(AudioUnit unit) {
 }
 
 static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
-    MSGP_GUARD(@"callrec", {
-        if (unit == atomic_load(&gActiveUnit)) {
-            [MSGPCallRecorder.shared performSelectorOnMainThread:@selector(stopForUnitTeardown)
-                                                      withObject:nil waitUntilDone:NO];
-        }
-    });
+    // Drop the handle the instant its unit stops: a later record tap must never
+    // reach AudioUnitGetProperty on a unit that has since been torn down.
+    if (unit == atomic_load(&gActiveUnit)) atomic_store(&gActiveUnit, NULL);
     return gOrigAudioOutputUnitStop(unit);
 }
 
@@ -104,9 +100,8 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
 
 #pragma mark - Call lifecycle, from the screen hooks
 
-- (void)callDidBecomeActiveWithPeerName:(NSString *)peerName {
+- (void)callDidBecomeActive {
     self.callActive = YES;
-    self.peerName = peerName;
     if (MSGPEnabled(MSGPKeyCallRecAuto)) [self startRecording];
 }
 
@@ -114,18 +109,12 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     self.callActive = NO;
     if (self.isRecording) [self stopRecording];
     atomic_store(&gActiveUnit, NULL);
-    self.peerName = nil;
 }
 
 - (void)audioUnitDidStart:(AudioUnit)unit {
-    if (!self.callActive) return;
+    if (!self.callActive || unit == NULL) return;
     if (atomic_load(&gActiveUnit) == NULL) atomic_store(&gActiveUnit, unit);
     if (self.wantRecording && !atomic_load(&gCapturing)) [self beginCaptureOnUnit:unit];
-}
-
-// AudioOutputUnitStop fired for the unit we tap: finalize on the main thread.
-- (void)stopForUnitTeardown {
-    if (self.isRecording) [self stopRecording];
 }
 
 #pragma mark - Start / stop
@@ -149,6 +138,8 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
 }
 
 - (void)beginCaptureOnUnit:(AudioUnit)unit {
+    if (unit == NULL) return;   // never query a handle we do not have
+
     AudioStreamBasicDescription client = {0};
     UInt32 size = sizeof(client);
     OSStatus err = AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat,
@@ -159,6 +150,7 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     }
 
     NSURL *url = [self nextRecordingURL];
+    if (!url) return;
     AudioStreamBasicDescription file = {0};
     file.mSampleRate = client.mSampleRate;
     file.mFormatID = kAudioFormatMPEG4AAC;
@@ -181,7 +173,12 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     }
     ExtAudioFileWriteAsync(handle, 0, NULL);   // primes the async writer off the render thread
 
-    AudioUnitAddRenderNotify(unit, MSGPRenderNotify, NULL);
+    // Attach the notify once per unit; it is never removed (removal would touch a
+    // unit that may already be torn down), and it is inert while not capturing.
+    if (atomic_load(&gNotifyUnit) != unit) {
+        AudioUnitAddRenderNotify(unit, MSGPRenderNotify, NULL);
+        atomic_store(&gNotifyUnit, unit);
+    }
 
     os_unfair_lock_lock(&gFileLock);
     gFile = handle;
@@ -200,34 +197,42 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     atomic_store_explicit(&gCapturing, false, memory_order_release);
     self.wantRecording = NO;
 
-    AudioUnit unit = atomic_load(&gActiveUnit);
-    if (unit) AudioUnitRemoveRenderNotify(unit, MSGPRenderNotify, NULL);
-
     os_unfair_lock_lock(&gFileLock);
     ExtAudioFileRef handle = gFile;
     gFile = NULL;
     os_unfair_lock_unlock(&gFileLock);
-    if (handle) ExtAudioFileDispose(handle);
+    if (handle) ExtAudioFileDispose(handle);   // flushes and closes the m4a in place
 
     NSTimeInterval duration = CFAbsoluteTimeGetCurrent() - self.startTime;
     NSURL *url = self.currentURL;
     self.currentURL = nil;
     [self postStateChange];
-
-    if (url) {
-        [MSGPCallRecordingStore.shared registerFinishedRecordingAtURL:url
-                                                            duration:duration
-                                                            peerName:self.peerName];
-        MSGPDiag(@"callrec", @"saved %@ (%.1fs)", url.lastPathComponent, duration);
-    }
+    if (url) MSGPDiag(@"callrec", @"saved %@ (%.1fs)", url.lastPathComponent, duration);
 }
 
-#pragma mark - Helpers
+#pragma mark - Files-app location
 
+// Documents/Recordings/audio, which Files shows under "Messenger" once the host
+// Info.plist carries UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace.
 - (NSURL *)nextRecordingURL {
-    NSString *name = [NSString stringWithFormat:@"call_%.0f.m4a", CFAbsoluteTimeGetCurrent()];
-    return [MSGPCallRecordingStore.shared.recordingsDirectory
-        URLByAppendingPathComponent:name];
+    NSURL *documents = [NSFileManager.defaultManager
+        URLForDirectory:NSDocumentDirectory inDomain:NSUserDomainMask
+      appropriateForURL:nil create:YES error:nil];
+    NSURL *dir = [[documents URLByAppendingPathComponent:@"Recordings" isDirectory:YES]
+        URLByAppendingPathComponent:@"audio" isDirectory:YES];
+    if (![NSFileManager.defaultManager createDirectoryAtURL:dir
+                                withIntermediateDirectories:YES attributes:nil error:nil]) {
+        return nil;
+    }
+
+    static NSDateFormatter *stamp;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        stamp = [[NSDateFormatter alloc] init];
+        stamp.dateFormat = @"yyyy-MM-dd HH-mm-ss";
+    });
+    NSString *name = [NSString stringWithFormat:@"Call %@.m4a", [stamp stringFromDate:NSDate.date]];
+    return [dir URLByAppendingPathComponent:name];
 }
 
 - (void)postStateChange {

@@ -17,8 +17,6 @@
 #import "MSGPSettingsController.h"
 #import "MSGPSearchBar.h"
 #import "MSGPAppIconController.h"
-#import "MSGPCallRecordingsController.h"
-#import "MSGPCallRecordingStore.h"
 #import "MSGPCacheCleaner.h"
 #import "MSGPLanguageController.h"
 #import "MSGPUpdateChecker.h"
@@ -71,8 +69,6 @@ static NSString *const kActionWelcome    = @"welcome";
 static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionLogClear   = @"logClear";
-static NSString *const kActionCallRecLibrary = @"callRecLibrary";
-static NSString *const kActionCallRecStorage = @"callRecStorage";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -477,8 +473,7 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
         // A row that opens a sheet of choices carries the up/down glyph instead
         // of the push chevron, so a dropdown does not read as another page.
         BOOL isPicker = [row[kRowKey] isEqualToString:kActionCacheSchedule] ||
-                        [row[kRowKey] isEqualToString:kActionTabBarStyle] ||
-                        [row[kRowKey] isEqualToString:kActionCallRecStorage];
+                        [row[kRowKey] isEqualToString:kActionTabBarStyle];
         // An action row that pushes a page of its own adds its id to this test
         // (e.g. `|| [row[kRowKey] isEqualToString:kActionAppIcon]`).
         BOOL showChevron = [type isEqualToString:kTypeCategory] ||
@@ -486,8 +481,7 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
                            isPicker ||
                            [row[kRowKey] isEqualToString:kActionAppIcon] ||
                            [row[kRowKey] isEqualToString:kActionLanguage] ||
-                           [row[kRowKey] isEqualToString:kActionWelcome] ||
-                           [row[kRowKey] isEqualToString:kActionCallRecLibrary];
+                           [row[kRowKey] isEqualToString:kActionWelcome];
         if (showChevron) {
             UIImageView *chevron = [[UIImageView alloc] initWithImage:
                 [UIImage msgp_symbolNamed:(isPicker ? @"chevron.up.chevron.down" : @"chevron.right")
@@ -705,21 +699,6 @@ static NSDictionary *MSGPSection(NSString *footer, NSArray *rows) {
 
 #pragma mark Call recording
 
-/// Human-readable form of a megabyte count: "500 MB", "1 GB".
-static NSString *MSGPStorageLabel(double megabytes) {
-    return [NSByteCountFormatter stringFromByteCount:(long long)(megabytes * 1024.0 * 1024.0)
-                                         countStyle:NSByteCountFormatterCountStyleMemory];
-}
-
-/// The storage-cap row, carrying the current cap as its trailing value.
-static NSDictionary *MSGPCallRecStorageRow(void) {
-    NSMutableDictionary *row =
-        [MSGPActionRow(kActionCallRecStorage, MSGPL(@"row.callrecstorage.title"),
-                       MSGPL(@"row.callrecstorage.desc"), @"internaldrive", NO) mutableCopy];
-    row[kRowValue] = MSGPStorageLabel([MSGPPrefs.shared doubleForKey:MSGPKeyCallRecMaxStorageMB]);
-    return row;
-}
-
 /// Greys out and freezes a row while the master switch is off: the option has no
 /// effect until recording is turned on.
 static NSDictionary *MSGPGatedRow(NSDictionary *row, BOOL enabled) {
@@ -730,7 +709,8 @@ static NSDictionary *MSGPGatedRow(NSDictionary *row, BOOL enabled) {
 }
 
 /// The call recording category, built against the master switch so the rows it
-/// gates read muted while it is off.
+/// gates read muted while it is off. Recordings are saved to the Files app, so
+/// there is no in-tweak library here.
 static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
     BOOL on = MSGPEnabled(MSGPKeyCallRecEnabled);
     return @[
@@ -746,15 +726,6 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
                                        MSGPL(@"row.callrecauto.desc"), @"bolt.circle"), on),
             MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecFloatingButton, MSGPL(@"row.callrecfloating.title"),
                                        MSGPL(@"row.callrecfloating.desc"), @"dot.circle.and.hand.point.up.left.fill"), on),
-        ]),
-        MSGPSection(nil, @[
-            MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecFaceID, MSGPL(@"row.callrecfaceid.title"),
-                                       MSGPL(@"row.callrecfaceid.desc"), @"faceid"), on),
-            MSGPGatedRow(MSGPCallRecStorageRow(), on),
-        ]),
-        MSGPSection(nil, @[
-            MSGPGatedRow(MSGPActionRow(kActionCallRecLibrary, MSGPL(@"row.callreclibrary.title"),
-                                       MSGPL(@"row.callreclibrary.desc"), @"list.bullet.rectangle", NO), on),
         ]),
     ];
 }
@@ -967,12 +938,6 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     if ([action isEqualToString:kActionAppIcon]) {
         [self.navigationController pushViewController:[[MSGPAppIconController alloc] init]
                                              animated:YES];
-    } else if ([action isEqualToString:kActionCallRecLibrary]) {
-        // The library gates itself behind Face ID on appear.
-        [self.navigationController pushViewController:[[MSGPCallRecordingsController alloc] init]
-                                             animated:YES];
-    } else if ([action isEqualToString:kActionCallRecStorage]) {
-        [self presentCallRecStoragePicker];
     } else if ([action isEqualToString:kActionLanguage]) {
         [self.navigationController pushViewController:[[MSGPLanguageController alloc] init]
                                              animated:YES];
@@ -1032,33 +997,6 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
                                                handler:^(UIAlertAction *a) {
             [MSGPPrefs.shared setString:value forKey:MSGPKeyTabBarStyle];
             [MSGPPrefs.shared commit];
-            [weakSelf reloadCurrentCategory];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:MSGPL(@"common.cancel")
-                                             style:UIAlertActionStyleCancel handler:nil]];
-    sheet.view.tintColor = UIColor.systemBlueColor;
-    sheet.popoverPresentationController.sourceView = self.view;
-    sheet.popoverPresentationController.sourceRect =
-        CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-/// The storage cap, above which the oldest unpinned recordings are evicted.
-- (void)presentCallRecStoragePicker {
-    UIAlertController *sheet = [UIAlertController
-        alertControllerWithTitle:MSGPL(@"row.callrecstorage.title")
-                         message:nil
-                  preferredStyle:UIAlertControllerStyleActionSheet];
-
-    __weak __typeof(self) weakSelf = self;
-    for (NSNumber *mb in @[@250, @500, @1024, @2048, @5120]) {
-        [sheet addAction:[UIAlertAction actionWithTitle:MSGPStorageLabel(mb.doubleValue)
-                                                 style:UIAlertActionStyleDefault
-                                               handler:^(UIAlertAction *a) {
-            [MSGPPrefs.shared setDouble:mb.doubleValue forKey:MSGPKeyCallRecMaxStorageMB];
-            [MSGPPrefs.shared commit];
-            [MSGPCallRecordingStore.shared enforceStorageCap];
             [weakSelf reloadCurrentCategory];
         }]];
     }

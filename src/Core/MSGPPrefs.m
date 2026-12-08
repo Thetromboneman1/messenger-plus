@@ -51,9 +51,7 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         // indicator is always shown while recording, never behind a flag.
         MSGPKeyCallRecEnabled : @NO,
         MSGPKeyCallRecAuto : @NO,
-        MSGPKeyCallRecFaceID : @YES,
         MSGPKeyCallRecFloatingButton : @YES,
-        MSGPKeyCallRecMaxStorageMB : @500,
         // Withholding a read receipt changes what other people are told, so it
         // is the user's call to make rather than a default.
         MSGPKeyReadChatsAnonymously : @NO,

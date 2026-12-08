@@ -1,7 +1,8 @@
 // The capture engine. Taps the app's own voice-processing audio unit through a
-// fishhook rebind of AudioUnitRender and writes the PCM to an m4a with
-// ExtAudioFile. The call-screen hooks drive its call-active state; the overlay
-// reads isRecording and currentDuration.
+// fishhook rebind of AudioOutputUnitStart/Stop and writes the output mix to an
+// m4a in the Files-visible Recordings folder with ExtAudioFile. The call-screen
+// hooks drive its call-active state; the overlay reads isRecording and
+// currentDuration.
 
 #import <Foundation/Foundation.h>
 
@@ -23,7 +24,7 @@ extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
 - (void)installAudioHooksIfNeeded;
 
 /// The call screen appeared. Starts capture itself when auto-record is on.
-- (void)callDidBecomeActiveWithPeerName:(nullable NSString *)peerName;
+- (void)callDidBecomeActive;
 
 /// The call screen went away. Finalizes any recording in progress.
 - (void)callDidEnd;

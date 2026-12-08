@@ -42,10 +42,8 @@ MessengerPlus_FILES = \
 	src/Features/Notifications/MSGPNotificationHooks.xm \
 	src/Features/Onboarding/MSGPWelcomeController.m \
 	src/Features/Confirmation/MSGPConfirmHooks.xm \
-	src/Features/CallRecording/MSGPCallRecordingStore.m \
 	src/Features/CallRecording/MSGPCallRecorder.m \
 	src/Features/CallRecording/MSGPCallOverlay.m \
-	src/Features/CallRecording/MSGPCallRecordingsController.m \
 	src/Features/CallRecording/MSGPCallRecordingHooks.xm \
 	src/Features/Privacy/MSGPReadReceiptHooks.xm \
 	src/Features/Privacy/MSGPScreenshotHooks.xm \
@@ -98,7 +96,7 @@ MSGP_INCLUDE_DIRS = \
 MessengerPlus_CFLAGS  = -fobjc-arc -Wno-deprecated-declarations \
 	-DMSGP_VERSION='@"$(MSGP_VERSION)"' \
 	$(addprefix -I,$(MSGP_INCLUDE_DIRS))
-MessengerPlus_FRAMEWORKS = UIKit Foundation Photos PhotosUI QuartzCore CoreGraphics CoreText AVFoundation CoreMedia AudioToolbox LocalAuthentication Security WebKit UserNotifications
+MessengerPlus_FRAMEWORKS = UIKit Foundation Photos PhotosUI QuartzCore CoreGraphics CoreText AVFoundation CoreMedia AudioToolbox Security WebKit UserNotifications
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

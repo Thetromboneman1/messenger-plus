@@ -15,18 +15,6 @@
 "appicon.error.failed" = "Could not change the app icon.";
 "appicon.error.unsupported" = "This device does not support alternate icons.";
 
-"callrec.action.delete" = "Delete";
-"callrec.action.pin" = "Pin";
-"callrec.action.rename" = "Rename";
-"callrec.action.save" = "Save";
-"callrec.action.unpin" = "Unpin";
-"callrec.delete.message" = "This recording will be deleted. This cannot be undone.";
-"callrec.delete.title" = "Delete Recording";
-"callrec.library.empty" = "No recordings yet. Recorded calls appear here.";
-"callrec.library.title" = "Recordings";
-"callrec.library.unlock" = "Unlock to open your recordings";
-"callrec.play.failed" = "Could not play this recording.";
-
 "cat.appearance.summary" = "Alternate app icons";
 "cat.appearance.title" = "Appearance";
 "cat.callrec.summary" = "Record calls and manage the library";
@@ -84,14 +72,8 @@
 "row.callrecauto.title" = "Auto Record";
 "row.callrecenabled.desc" = "Record the audio of voice and video calls";
 "row.callrecenabled.title" = "Record Calls";
-"row.callrecfaceid.desc" = "Require Face ID or your passcode to open the library";
-"row.callrecfaceid.title" = "Lock the Library";
 "row.callrecfloating.desc" = "Show a floating record button during a call";
 "row.callrecfloating.title" = "Floating Button";
-"row.callreclibrary.desc" = "Play, rename, pin and delete your recordings";
-"row.callreclibrary.title" = "Recordings";
-"row.callrecstorage.desc" = "When the library passes this size, the oldest unpinned recordings are removed";
-"row.callrecstorage.title" = "Storage Limit";
 "row.checkupdate.desc" = "See if a newer version is available.";
 "row.checkupdate.title" = "Check for Update";
 "row.clearcache.title" = "Clear Cache";

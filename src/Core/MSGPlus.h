@@ -79,8 +79,6 @@ extern NSString *const MSGPKeyCallConfirmation;     // Ask before an audio or vi
 #pragma mark Call recording
 extern NSString *const MSGPKeyCallRecEnabled;        // Master switch for recording calls
 extern NSString *const MSGPKeyCallRecAuto;           // Start recording the moment a call begins
-extern NSString *const MSGPKeyCallRecFaceID;         // Require Face ID or the passcode to open the library
-extern NSString *const MSGPKeyCallRecMaxStorageMB;   // Cap in megabytes; the oldest unpinned go first
 extern NSString *const MSGPKeyCallRecFloatingButton; // Show the floating record button during a call
 
 #pragma mark Privacy
