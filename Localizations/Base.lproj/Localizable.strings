@@ -84,6 +84,8 @@
 "row.logclear.title" = "Clear Logs";
 "row.logexport.desc" = "Share the diagnostic log as a text file.";
 "row.logexport.title" = "Export Logs";
+"row.logskeep.desc" = "Keep the diagnostic log when the app restarts.";
+"row.logskeep.title" = "Keep Logs Across Launches";
 "row.loopstories.desc" = "Automatically loop videos inside Stories";
 "row.loopstories.title" = "Loop Stories";
 "row.metaplus.desc" = "Preview every paid feature without subscribing.";

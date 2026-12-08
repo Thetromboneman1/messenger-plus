@@ -85,6 +85,9 @@ extern NSString *const MSGPKeyAllowScreenCapture;   // Show view-once media in s
 extern NSString *const MSGPKeyNotifyUpdates;        // Check GitHub for a new version on launch
 extern NSString *const MSGPKeyLastNotifiedVersion;  // Latest release the user was shown
 
+#pragma mark Logs
+extern NSString *const MSGPKeyLogsKeep;             // Keep the record across launches
+
 #pragma mark Internal
 extern NSString *const MSGPKeyLanguage;  // In-tweak UI language ("" = English/Base, "fr", …)
 // Written by the welcome screen's own switch, never by showing it.

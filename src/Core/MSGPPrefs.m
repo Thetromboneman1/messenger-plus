@@ -59,6 +59,7 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         MSGPKeyHidePeopleTab : @NO,
         MSGPKeyHideNotificationsTab : @NO,
         MSGPKeyNotifyUpdates : @YES,
+        MSGPKeyLogsKeep : @YES,
     };
 }
 

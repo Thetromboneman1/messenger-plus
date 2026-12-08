@@ -57,11 +57,10 @@ os_log_t MSGPTraceLog(void) {
 #pragma mark - Settings read directly from the preferences suite
 
 // Read straight from the defaults suite (never through MSGPPrefs/UIKit) so this
-// file stays Foundation-only. kMSGPTraceSuite mirrors MSGPPrefs's own kSuiteName.
-// The key is a raw string on purpose: there is no MSGPKeyLogs constant yet,
-// because the Logs settings page that would set it is not built. Unset reads as
-// YES, so the record survives a relaunch. A future Logs page declares
-// MSGPKeyLogs = @"logsKeep" in MSGPlus.{h,m} and this keeps working unchanged.
+// file stays Foundation-only. kMSGPTraceSuite mirrors MSGPPrefs's own kSuiteName,
+// and the key mirrors MSGPKeyLogsKeep, which the Logs page writes: a raw string
+// because linking MSGPlus.m here would pull UIKit in. Unset reads as YES, so a
+// fresh install keeps the record across launches.
 static NSString *const kMSGPTraceSuite     = @"com.shajon.msgplus";
 static NSString *const kMSGPTraceKeepKey   = @"logsKeep";
 

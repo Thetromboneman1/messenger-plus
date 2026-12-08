@@ -44,5 +44,7 @@ NSString *const MSGPKeyAllowScreenCapture = @"allowScreenCapture";
 NSString *const MSGPKeyNotifyUpdates = @"notifyUpdates";
 NSString *const MSGPKeyLastNotifiedVersion = @"lastNotifiedVersion";
 
+NSString *const MSGPKeyLogsKeep = @"logsKeep";
+
 NSString *const MSGPKeyLanguage = @"uiLanguage";
 NSString *const MSGPKeyIntroduced = @"introduced";

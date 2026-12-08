@@ -818,6 +818,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                 MSGPInfoRow(MSGPL(@"logs.recordedlines"),
                             [NSString stringWithFormat:@"%lu", (unsigned long)MSGPLogLineCount()],
                             @"doc.text", nil),
+                MSGPSwitchRow(MSGPKeyLogsKeep, MSGPL(@"row.logskeep.title"),
+                              MSGPL(@"row.logskeep.desc"), @"tray.and.arrow.down.fill"),
             ]),
             MSGPSection(nil, @[
                 MSGPActionRow(kActionLogExport, MSGPL(@"row.logexport.title"),
