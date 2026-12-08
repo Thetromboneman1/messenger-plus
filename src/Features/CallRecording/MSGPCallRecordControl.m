@@ -46,14 +46,14 @@ static const CGFloat kHeight = 48.0;
 
 - (instancetype)init {
     if ((self = [super initWithFrame:CGRectZero])) {
-        self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+        // The dark capsule shows only while recording; idle is just the record
+        // icon, which already carries its own ring.
+        self.backgroundColor = UIColor.clearColor;
         self.layer.cornerRadius = kHeight / 2;
         self.layer.cornerCurve = kCACornerCurveContinuous;
 
-        _recordButton = [self emojiButton:@selector(toggleRecord)];
-        _pauseButton = [self emojiButton:@selector(togglePause)];
-        _recordButton.contentEdgeInsets = UIEdgeInsetsZero;
-        _pauseButton.contentEdgeInsets = UIEdgeInsetsZero;
+        _recordButton = [self iconButton:@selector(toggleRecord)];
+        _pauseButton = [self iconButton:@selector(togglePause)];
         _timeLabel = [[UILabel alloc] init];
         _timeLabel.font = MSGPFont(15, UIFontWeightSemibold);
         _timeLabel.textColor = UIColor.whiteColor;
@@ -89,11 +89,24 @@ static const CGFloat kHeight = 48.0;
     [_ticker invalidate];
 }
 
-- (UIButton *)emojiButton:(SEL)action {
+- (UIButton *)iconButton:(SEL)action {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.titleLabel.font = [UIFont systemFontOfSize:22];
+    button.tintColor = UIColor.whiteColor;   // applies to the template glyphs only
+    button.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    button.contentEdgeInsets = UIEdgeInsetsZero;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [button.widthAnchor constraintEqualToConstant:44].active = YES;
+    [button.heightAnchor constraintEqualToConstant:44].active = YES;
     return button;
+}
+
+// The record icon is multicolor and rendered as-is; the control glyphs are a
+// single dark color, drawn as templates so the white tint shows on the capsule.
+- (UIImage *)icon:(NSString *)name multicolor:(BOOL)multicolor {
+    if (!multicolor) return [UIImage msgp_imageNamed:name];
+    UIImage *image = [UIImage imageNamed:name inBundle:NSBundle.msgp_resourceBundle
+                compatibleWithTraitCollection:nil];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 - (void)toggleRecord { [MSGPCallRecorder.shared toggleRecording]; }
@@ -109,12 +122,16 @@ static const CGFloat kHeight = 48.0;
 
     [NSLayoutConstraint deactivateConstraints:(recording ? self.idleConstraints : self.recordingConstraints)];
     [NSLayoutConstraint activateConstraints:(recording ? self.recordingConstraints : self.idleConstraints)];
+    self.backgroundColor = recording ? [UIColor colorWithWhite:0 alpha:0.55] : UIColor.clearColor;
 
-    [self.recordButton setTitle:(recording ? @"⏹️" : @"🔴") forState:UIControlStateNormal];
+    [self.recordButton setImage:(recording ? [self icon:@"stop" multicolor:NO]
+                                           : [self icon:@"recording" multicolor:YES])
+                       forState:UIControlStateNormal];
     self.recordButton.accessibilityLabel = recording ? @"Stop recording" : @"Record call";
 
     self.pauseButton.hidden = !recording;
-    [self.pauseButton setTitle:(paused ? @"▶️" : @"⏸️") forState:UIControlStateNormal];
+    [self.pauseButton setImage:[self icon:(paused ? @"play" : @"pause") multicolor:NO]
+                      forState:UIControlStateNormal];
     self.pauseButton.accessibilityLabel = paused ? @"Resume recording" : @"Pause recording";
 
     self.timeLabel.hidden = !recording;
