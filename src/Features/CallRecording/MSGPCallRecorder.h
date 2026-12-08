@@ -17,7 +17,10 @@ extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
 
 @property (nonatomic, readonly, getter=isRecording) BOOL recording;
 
-/// Seconds since the current recording began, or 0 when idle.
+/// YES while a running recording is paused (frames are not written).
+@property (nonatomic, readonly, getter=isPaused) BOOL paused;
+
+/// Recorded seconds so far, not counting paused spans; 0 when idle.
 @property (nonatomic, readonly) NSTimeInterval currentDuration;
 
 /// Rebinds the AudioToolbox entry points once; safe to call repeatedly.
@@ -32,6 +35,7 @@ extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
 - (void)startRecording;
 - (void)stopRecording;
 - (void)toggleRecording;
+- (void)togglePause;
 
 @end
 

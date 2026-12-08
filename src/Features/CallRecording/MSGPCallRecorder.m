@@ -35,6 +35,7 @@ static AudioUnit _Atomic gActiveUnit;
 // so a stale value is harmless. Prevents a second notify on the same unit.
 static AudioUnit _Atomic gNotifyUnit;
 static bool _Atomic gCapturing;
+static bool _Atomic gPaused;
 static const AudioUnitElement kOutputElement = 0;
 
 @interface MSGPCallRecorder ()
@@ -42,7 +43,8 @@ static const AudioUnitElement kOutputElement = 0;
 @property (nonatomic) BOOL wantRecording;   // asked to record, waiting for the unit if need be
 @property (nonatomic, copy, nullable) NSURL *currentURL;       // the temp file being written
 @property (nonatomic, copy, nullable) NSString *currentSubpath; // where it is filed on save
-@property (nonatomic) CFAbsoluteTime startTime;
+@property (nonatomic) CFAbsoluteTime startTime;                 // when the current unpaused span began
+@property (nonatomic) NSTimeInterval accumulated;              // seconds banked before the current span
 @end
 
 @implementation MSGPCallRecorder
@@ -62,6 +64,7 @@ static OSStatus MSGPRenderNotify(void *refCon, AudioUnitRenderActionFlags *flags
     if (!(*flags & kAudioUnitRenderAction_PostRender)) return noErr;
     if (bus != kOutputElement || !data) return noErr;
     if (!atomic_load_explicit(&gCapturing, memory_order_acquire)) return noErr;
+    if (atomic_load_explicit(&gPaused, memory_order_acquire)) return noErr;
 
     // trylock, never block the audio thread: a stop in progress holds the lock
     // while it disposes the file, and dropping a buffer beats a stall.
@@ -122,13 +125,26 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
 #pragma mark - Start / stop
 
 - (BOOL)isRecording { return atomic_load(&gCapturing); }
+- (BOOL)isPaused { return atomic_load(&gPaused); }
 
 - (NSTimeInterval)currentDuration {
-    return self.isRecording ? (CFAbsoluteTimeGetCurrent() - self.startTime) : 0;
+    if (!self.isRecording) return 0;
+    return self.accumulated + (self.isPaused ? 0 : CFAbsoluteTimeGetCurrent() - self.startTime);
 }
 
 - (void)toggleRecording {
     if (self.isRecording) [self stopRecording]; else [self startRecording];
+}
+
+- (void)togglePause {
+    if (!self.isRecording) return;
+    if (self.isPaused) {
+        self.startTime = CFAbsoluteTimeGetCurrent();
+        atomic_store(&gPaused, false);
+    } else {
+        self.accumulated += CFAbsoluteTimeGetCurrent() - self.startTime;
+        atomic_store(&gPaused, true);
+    }
 }
 
 - (void)startRecording {
@@ -189,6 +205,8 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
 
     self.currentURL = url;
     self.startTime = CFAbsoluteTimeGetCurrent();
+    self.accumulated = 0;
+    atomic_store(&gPaused, false);
     atomic_store_explicit(&gCapturing, true, memory_order_release);
     [self postStateChange];
     MSGPDiag(@"callrec", @"started recording -> %@", url.lastPathComponent);
@@ -197,7 +215,9 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
 - (void)stopRecording {
     if (!atomic_load(&gCapturing)) { self.wantRecording = NO; return; }
 
+    NSTimeInterval duration = self.currentDuration;   // before the flags reset below
     atomic_store_explicit(&gCapturing, false, memory_order_release);
+    atomic_store(&gPaused, false);
     self.wantRecording = NO;
 
     os_unfair_lock_lock(&gFileLock);
@@ -206,7 +226,6 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     os_unfair_lock_unlock(&gFileLock);
     if (handle) ExtAudioFileDispose(handle);   // flushes and closes the m4a in place
 
-    NSTimeInterval duration = CFAbsoluteTimeGetCurrent() - self.startTime;
     NSURL *temp = self.currentURL;
     NSString *subpath = self.currentSubpath;
     self.currentURL = nil;
