@@ -53,6 +53,9 @@ static const void *kMSGPWordmarkGestureKey = &kMSGPWordmarkGestureKey;
 
 #pragma mark - Settings entry point + launch bootstrap
 
+/// Defined in MSGPEntry.xm, which owns the launch counters.
+extern void MSGPLogLaunchCost(void);
+
 %group MSGPChrome
 
 %hook MSGMessengerWordmarkView
@@ -75,6 +78,7 @@ static const void *kMSGPWordmarkGestureKey = &kMSGPWordmarkGestureKey;
 
         MSGP_ONCE(gBootstrapped) {
             MSGPLog(@"chat list is up");
+            MSGPLogLaunchCost();
             [MSGPCacheCleaner clearCachesAtLaunchIfDue];
             [MSGPWelcomeController presentIfNeeded];
             [MSGPUpdateChecker checkOnLaunch];

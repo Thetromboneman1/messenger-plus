@@ -36,10 +36,31 @@ static void MSGPInstallHooks(void) {
     MSGPInitNotificationHooks();
 }
 
+// What the tweak itself costs at launch, so a slow start can be attributed
+// instead of argued about. The installers re-run for every image dyld loads,
+// on the main thread during startup, which is where the cost would be.
+static double gMSGPInstallSeconds = 0.0;
+static unsigned long gMSGPInstallPasses = 0;
+static double gMSGPLoadedAt = 0.0;
+
+static void MSGPInstallHooksTimed(void) {
+    double started = NSProcessInfo.processInfo.systemUptime;
+    MSGPInstallHooks();
+    gMSGPInstallSeconds += NSProcessInfo.processInfo.systemUptime - started;
+    gMSGPInstallPasses++;
+}
+
+/// Reported once, from the moment the chat list first lays out.
+void MSGPLogLaunchCost(void) {
+    MSGPDiag(@"launch", @"hooks %.0f ms over %lu passes, chat list up %.2f s after load",
+             gMSGPInstallSeconds * 1000.0, gMSGPInstallPasses,
+             NSProcessInfo.processInfo.systemUptime - gMSGPLoadedAt);
+}
+
 /// Called for every image already loaded, then for each new one: a one-shot
 /// %ctor would see only a fraction of the app's classes.
 static void MSGPImageDidLoad(const struct mach_header *header, intptr_t slide) {
-    MSGPInstallHooks();
+    MSGPInstallHooksTimed();
 }
 
 %ctor {
@@ -53,7 +74,8 @@ static void MSGPImageDidLoad(const struct mach_header *header, intptr_t slide) {
                  MSGPDeviceDisplayName(), NSBundle.mainBundle.bundleIdentifier);
 
         // What is available now, then again as each framework arrives.
-        MSGPInstallHooks();
+        gMSGPLoadedAt = NSProcessInfo.processInfo.systemUptime;
+        MSGPInstallHooksTimed();
         _dyld_register_func_for_add_image(&MSGPImageDidLoad);
 
         MSGPLog(@"loaded into %@", NSBundle.mainBundle.bundleIdentifier);

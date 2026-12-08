@@ -4,12 +4,9 @@
 
 #import <WebKit/WebKit.h>
 
-// The survey of cache paths and the rationale behind them are in
-// .agents/features/cache.md.
-//
-// A store counts as a cache by position, never name: a durable "cask" sits one
-// level above a cache named "cask". So sweep the app's own Caches, the stale
-// part of tmp, and exact known paths. Never walk Documents or a group.
+// Paths and rationale: .agents/features/cache.md. A store counts as a cache by
+// position, never name: a durable "cask" sits one level above a cache named
+// "cask". Sweep Caches, stale tmp and known paths; never Documents or a group.
 
 #pragma mark - What must survive
 
@@ -127,8 +124,7 @@ static BOOL MSGPScheduledSweepIsDue(void) {
     if (last <= 0) return YES;
 
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-    // The clock moved backwards: better to sweep now than park the next one
-    // somewhere in the future.
+    // The clock moved backwards: sweep now rather than park one in the future.
     if (now < last) return YES;
 
     return last < floor(now / period) * period;
@@ -145,8 +141,7 @@ static unsigned long long MSGPSizeOfPath(NSString *path, NSFileManager *fm) {
 
     unsigned long long total = 0;
     NSDirectoryEnumerator *enumerator = [fm enumeratorAtPath:path];
-    // The loop variable is unused on purpose: -fileAttributes describes the
-    // item just produced, so there is no second stat.
+    // The loop variable is unused: -fileAttributes describes the item just made.
     for (NSString *__unused relative in enumerator) {
         NSDictionary *attributes = enumerator.fileAttributes;
         if (![attributes[NSFileType] isEqual:NSFileTypeDirectory]) {
@@ -343,24 +338,27 @@ static void MSGPClearWebsiteData(void (^_Nullable completion)(void)) {
 + (void)clearCachesAtLaunchIfDue {
     if (!MSGPEnabled(MSGPKeyAutoClearCache) && !MSGPScheduledSweepIsDue()) return;
 
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *staging = MSGPStagingDirectory(fm);
-    if (!staging) {
-        // With nowhere to rename into there is no safe launch sweep, and
-        // deleting in place is what this avoids. Settings still works.
-        MSGPDiag(@"cache", @"no staging directory - skipping the launch sweep");
-        return;
-    }
-
-    MSGPRunSweep(staging);
-    MSGPRecordSweep();
-
+    // Off the main thread: the caller is the chat list's first layout, where the
+    // protected-path walk alone held the app for seconds. Staging is unchanged.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        [NSFileManager.defaultManager removeItemAtPath:staging error:NULL];
-        MSGPDiag(@"cache", @"launch sweep complete");
-    });
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *staging = MSGPStagingDirectory(fm);
+        if (!staging) {
+            // No staging means no safe sweep, and deleting in place is the risk.
+            MSGPDiag(@"cache", @"no staging directory - skipping the launch sweep");
+            return;
+        }
 
-    MSGPClearWebsiteData(nil);
+        NSTimeInterval started = NSProcessInfo.processInfo.systemUptime;
+        MSGPRunSweep(staging);
+        MSGPRecordSweep();
+        [fm removeItemAtPath:staging error:NULL];
+
+        MSGPDiag(@"cache", @"launch sweep complete in %.0f ms",
+                 (NSProcessInfo.processInfo.systemUptime - started) * 1000.0);
+
+        MSGPClearWebsiteData(nil);
+    });
 }
 
 + (NSString *)formattedByteSize:(unsigned long long)bytes {
