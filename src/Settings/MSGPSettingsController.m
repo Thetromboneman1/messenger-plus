@@ -17,6 +17,7 @@
 #import "MSGPSettingsController.h"
 #import "MSGPSearchBar.h"
 #import "MSGPAppIconController.h"
+#import "MSGPCallRecordingFiles.h"
 #import "MSGPCacheCleaner.h"
 #import "MSGPLanguageController.h"
 #import "MSGPUpdateChecker.h"
@@ -69,6 +70,7 @@ static NSString *const kActionWelcome    = @"welcome";
 static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionLogClear   = @"logClear";
+static NSString *const kActionCallRecSaveLocation = @"callRecSaveLocation";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -708,6 +710,15 @@ static NSDictionary *MSGPGatedRow(NSDictionary *row, BOOL enabled) {
     return gated;
 }
 
+/// The save-location row, carrying the chosen folder's name as its trailing value.
+static NSDictionary *MSGPCallRecSaveLocationRow(void) {
+    NSMutableDictionary *row =
+        [MSGPActionRow(kActionCallRecSaveLocation, MSGPL(@"row.callrecsavelocation.title"),
+                       MSGPL(@"row.callrecsavelocation.desc"), @"folder", NO) mutableCopy];
+    row[kRowValue] = MSGPFilesDestinationName() ?: MSGPL(@"callrec.savelocation.notset");
+    return row;
+}
+
 /// The call recording category, built against the master switch so the rows it
 /// gates read muted while it is off. Recordings are saved to the Files app, so
 /// there is no in-tweak library here.
@@ -726,6 +737,9 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
                                        MSGPL(@"row.callrecauto.desc"), @"bolt.circle"), on),
             MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecFloatingButton, MSGPL(@"row.callrecfloating.title"),
                                        MSGPL(@"row.callrecfloating.desc"), @"dot.circle.and.hand.point.up.left.fill"), on),
+        ]),
+        MSGPSection(MSGPL(@"footer.callrecsavelocation"), @[
+            MSGPGatedRow(MSGPCallRecSaveLocationRow(), on),
         ]),
     ];
 }
@@ -938,6 +952,8 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     if ([action isEqualToString:kActionAppIcon]) {
         [self.navigationController pushViewController:[[MSGPAppIconController alloc] init]
                                              animated:YES];
+    } else if ([action isEqualToString:kActionCallRecSaveLocation]) {
+        [self presentSaveLocationPicker];
     } else if ([action isEqualToString:kActionLanguage]) {
         [self.navigationController pushViewController:[[MSGPLanguageController alloc] init]
                                              animated:YES];
@@ -1007,6 +1023,16 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     sheet.popoverPresentationController.sourceRect =
         CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
     [self presentViewController:sheet animated:YES completion:nil];
+}
+
+/// Pick the folder recordings are copied into. Raised only from here, never
+/// during a call.
+- (void)presentSaveLocationPicker {
+    __weak __typeof(self) weakSelf = self;
+    MSGPFilesRequestDestination(self, ^(NSURL *folder, NSError *error) {
+        if (error) [MSGPToastManager.shared showMessage:error.localizedDescription success:NO];
+        [weakSelf reloadCurrentCategory];
+    });
 }
 
 /// How often the automatic sweep runs.

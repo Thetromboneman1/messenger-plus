@@ -1,5 +1,6 @@
 #import "MSGPCallRecorder.h"
 
+#import "MSGPCallRecordingFiles.h"
 #import "MSGPlus.h"
 #import "MSGPPrefs.h"
 #import "MSGPTrace.h"
@@ -39,7 +40,8 @@ static const AudioUnitElement kOutputElement = 0;
 @interface MSGPCallRecorder ()
 @property (nonatomic) BOOL callActive;
 @property (nonatomic) BOOL wantRecording;   // asked to record, waiting for the unit if need be
-@property (nonatomic, copy, nullable) NSURL *currentURL;
+@property (nonatomic, copy, nullable) NSURL *currentURL;       // the temp file being written
+@property (nonatomic, copy, nullable) NSString *currentSubpath; // where it is filed on save
 @property (nonatomic) CFAbsoluteTime startTime;
 @end
 
@@ -149,8 +151,9 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
         return;
     }
 
-    NSURL *url = [self nextRecordingURL];
-    if (!url) return;
+    NSString *name = [NSString stringWithFormat:@"Call %@.m4a", [self timestamp]];
+    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+    self.currentSubpath = [@"Recordings/audio" stringByAppendingPathComponent:name];
     AudioStreamBasicDescription file = {0};
     file.mSampleRate = client.mSampleRate;
     file.mFormatID = kAudioFormatMPEG4AAC;
@@ -204,35 +207,33 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     if (handle) ExtAudioFileDispose(handle);   // flushes and closes the m4a in place
 
     NSTimeInterval duration = CFAbsoluteTimeGetCurrent() - self.startTime;
-    NSURL *url = self.currentURL;
+    NSURL *temp = self.currentURL;
+    NSString *subpath = self.currentSubpath;
     self.currentURL = nil;
+    self.currentSubpath = nil;
     [self postStateChange];
-    if (url) MSGPDiag(@"callrec", @"saved %@ (%.1fs)", url.lastPathComponent, duration);
+
+    // Hand the finished temp file to the save helper (chosen folder, or the app
+    // container as a fallback), then drop the temp once it has landed.
+    if (temp && subpath) {
+        MSGPFilesSave(temp, subpath, ^(NSURL *saved, NSError *error) {
+            [NSFileManager.defaultManager removeItemAtURL:temp error:nil];
+            if (saved) MSGPDiag(@"callrec", @"saved %@ (%.1fs)", saved.lastPathComponent, duration);
+            else MSGPDiagFail(@"callrec", @"save failed: %@", error.localizedDescription);
+        });
+    }
 }
 
-#pragma mark - Files-app location
+#pragma mark - Naming
 
-// Documents/Recordings/audio, which Files shows under "Messenger" once the host
-// Info.plist carries UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace.
-- (NSURL *)nextRecordingURL {
-    NSURL *documents = [NSFileManager.defaultManager
-        URLForDirectory:NSDocumentDirectory inDomain:NSUserDomainMask
-      appropriateForURL:nil create:YES error:nil];
-    NSURL *dir = [[documents URLByAppendingPathComponent:@"Recordings" isDirectory:YES]
-        URLByAppendingPathComponent:@"audio" isDirectory:YES];
-    if (![NSFileManager.defaultManager createDirectoryAtURL:dir
-                                withIntermediateDirectories:YES attributes:nil error:nil]) {
-        return nil;
-    }
-
+- (NSString *)timestamp {
     static NSDateFormatter *stamp;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         stamp = [[NSDateFormatter alloc] init];
         stamp.dateFormat = @"yyyy-MM-dd HH-mm-ss";
     });
-    NSString *name = [NSString stringWithFormat:@"Call %@.m4a", [stamp stringFromDate:NSDate.date]];
-    return [dir URLByAppendingPathComponent:name];
+    return [stamp stringFromDate:NSDate.date];
 }
 
 - (void)postStateChange {

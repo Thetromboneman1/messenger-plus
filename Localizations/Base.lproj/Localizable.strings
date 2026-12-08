@@ -15,6 +15,9 @@
 "appicon.error.failed" = "Could not change the app icon.";
 "appicon.error.unsupported" = "This device does not support alternate icons.";
 
+"callrec.save.failed" = "Could not save the recording.";
+"callrec.savelocation.notset" = "Not set";
+
 "cat.appearance.summary" = "Alternate app icons";
 "cat.appearance.title" = "Appearance";
 "cat.callrec.summary" = "Record calls and manage the library";
@@ -38,6 +41,7 @@
 "common.ok" = "OK";
 
 "footer.callrec" = "Recording stays off until you turn it on. While a recording runs, an indicator is shown on the call.";
+"footer.callrecsavelocation" = "With no folder chosen, recordings are kept inside the app.";
 "footer.metaplus" = "Preview only. Server-side features will not work.";
 
 "info.appVersion" = "Messenger Version";
@@ -74,6 +78,8 @@
 "row.callrecenabled.title" = "Record Calls";
 "row.callrecfloating.desc" = "Show a floating record button during a call";
 "row.callrecfloating.title" = "Floating Button";
+"row.callrecsavelocation.desc" = "Choose the folder recordings are copied into";
+"row.callrecsavelocation.title" = "Save Location";
 "row.checkupdate.desc" = "See if a newer version is available.";
 "row.checkupdate.title" = "Check for Update";
 "row.clearcache.title" = "Clear Cache";

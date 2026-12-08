@@ -22,6 +22,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSString *)stringForKey:(NSString *)key;
 - (void)setString:(nullable NSString *)value forKey:(NSString *)key;
 
+- (nullable NSData *)dataForKey:(NSString *)key;
+- (void)setData:(nullable NSData *)value forKey:(NSString *)key;
+
 /// Writes, synchronises, and posts @c MSGPSettingsDidChangeNotification.
 - (void)commit;
 
