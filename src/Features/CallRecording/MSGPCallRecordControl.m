@@ -13,6 +13,8 @@ static const CGFloat kHeight = 48.0;
 @property (nonatomic, strong) UIButton *pauseButton;
 @property (nonatomic, strong) UILabel *timeLabel;
 @property (nonatomic, strong, nullable) NSTimer *ticker;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *idleConstraints;      // exact 48 circle
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *recordingConstraints; // hugs the pill
 @end
 
 @implementation MSGPCallRecordControl
@@ -50,6 +52,8 @@ static const CGFloat kHeight = 48.0;
 
         _recordButton = [self emojiButton:@selector(toggleRecord)];
         _pauseButton = [self emojiButton:@selector(togglePause)];
+        _recordButton.contentEdgeInsets = UIEdgeInsetsZero;
+        _pauseButton.contentEdgeInsets = UIEdgeInsetsZero;
         _timeLabel = [[UILabel alloc] init];
         _timeLabel.font = MSGPFont(15, UIFontWeightSemibold);
         _timeLabel.textColor = UIColor.whiteColor;
@@ -60,11 +64,18 @@ static const CGFloat kHeight = 48.0;
         _stack.spacing = 10;
         _stack.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_stack];
-        [NSLayoutConstraint activateConstraints:@[
+        [_stack.centerYAnchor constraintEqualToAnchor:self.centerYAnchor].active = YES;
+
+        // Idle is an exact 48 circle like the other call buttons; recording lets
+        // the stack drive the width so the pill grows to the right only.
+        _idleConstraints = @[
+            [self.widthAnchor constraintEqualToConstant:kHeight],
+            [_stack.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+        ];
+        _recordingConstraints = @[
             [_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:14],
             [_stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-14],
-            [_stack.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-        ]];
+        ];
 
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh)
             name:MSGPCallRecordingStateDidChangeNotification object:nil];
@@ -95,6 +106,9 @@ static const CGFloat kHeight = 48.0;
 - (void)refresh {
     BOOL recording = MSGPCallRecorder.shared.isRecording;
     BOOL paused = MSGPCallRecorder.shared.isPaused;
+
+    [NSLayoutConstraint deactivateConstraints:(recording ? self.idleConstraints : self.recordingConstraints)];
+    [NSLayoutConstraint activateConstraints:(recording ? self.recordingConstraints : self.idleConstraints)];
 
     [self.recordButton setTitle:(recording ? @"⏹️" : @"🔴") forState:UIControlStateNormal];
     self.recordButton.accessibilityLabel = recording ? @"Stop recording" : @"Record call";
