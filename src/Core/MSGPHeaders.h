@@ -67,11 +67,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)handleButtonTap;                                          // "v16@0:8"
 @end
 
-/// The voice / video call screen (RTCAndSpark). Hosted by
-/// LSRTCModalCallScreenViewController; its appear / disappear bracket the call.
+/// Voice / video call screen (RTCAndSpark); appear / disappear bracket a call.
 @interface LSRTCCallViewController : UIViewController
 - (void)viewDidAppear:(BOOL)animated;      // "v20@0:8B16"
 - (void)viewDidDisappear:(BOOL)animated;   // "v20@0:8B16"
+@end
+
+/// In-call control row (RTCAndSpark); the record button anchors above it.
+@interface LSRTCDrawerControlsSectionView : UIView
+- (void)layoutSubviews;
 @end
 
 @interface MSGEphemeralMediaViewController : UIViewController

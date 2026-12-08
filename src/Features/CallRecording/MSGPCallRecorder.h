@@ -1,8 +1,8 @@
 // The capture engine. Taps the app's own voice-processing audio unit through a
 // fishhook rebind of AudioOutputUnitStart/Stop and writes the output mix to a
 // temporary m4a with ExtAudioFile, which the Files helper then files into the
-// chosen folder. The call-screen hooks drive its call-active state; the overlay
-// reads isRecording and currentDuration.
+// chosen folder. The call-screen hooks drive its call-active state; the record
+// control reads isRecording and currentDuration.
 
 #import <Foundation/Foundation.h>
 

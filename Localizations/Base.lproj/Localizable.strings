@@ -82,8 +82,8 @@
 "row.callrecauto.title" = "Auto Record";
 "row.callrecenabled.desc" = "Record the audio of voice and video calls";
 "row.callrecenabled.title" = "Record Calls";
-"row.callrecfloating.desc" = "Show a floating record button during a call";
-"row.callrecfloating.title" = "Floating Button";
+"row.callrecfloating.desc" = "Show the record button during a call";
+"row.callrecfloating.title" = "Record Button";
 "row.callreclist.desc" = "Play, export and delete saved calls";
 "row.callreclist.title" = "Recordings";
 "row.checkupdate.desc" = "See if a newer version is available.";

@@ -45,7 +45,7 @@ MessengerPlus_FILES = \
 	src/Features/CallRecording/MSGPCallRecorder.m \
 	src/Features/CallRecording/MSGPCallRecordingFiles.m \
 	src/Features/CallRecording/MSGPCallRecordingsController.m \
-	src/Features/CallRecording/MSGPCallOverlay.m \
+	src/Features/CallRecording/MSGPCallRecordControl.m \
 	src/Features/CallRecording/MSGPCallRecordingHooks.xm \
 	src/Features/Privacy/MSGPReadReceiptHooks.xm \
 	src/Features/Privacy/MSGPScreenshotHooks.xm \

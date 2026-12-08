@@ -1,8 +1,9 @@
 // Call Recording: the call screen's appear and disappear bracket a call, so the
-// recorder's active state and the floating overlay hang off them. The audio tap
-// itself is rebound once the call framework is present, before any call starts.
+// recorder's active state hangs off them. The record button is injected into the
+// in-call control row as it lays out, so it sits in the call's own view tree.
+// The audio tap is rebound once the call framework is present, before any call.
 
-#import "MSGPCallOverlay.h"
+#import "MSGPCallRecordControl.h"
 #import "MSGPCallRecorder.h"
 #import "MSGPHeaders.h"
 #import "MSGPPrefs.h"
@@ -18,18 +19,25 @@
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     MSGP_GUARD(@"callrec", {
-        if (MSGPEnabled(MSGPKeyCallRecEnabled)) {
-            [MSGPCallRecorder.shared callDidBecomeActive];
-            [MSGPCallOverlay show];
-        }
+        if (MSGPEnabled(MSGPKeyCallRecEnabled)) [MSGPCallRecorder.shared callDidBecomeActive];
     });
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
     MSGP_GUARD(@"callrec", {
-        [MSGPCallOverlay hide];
         [MSGPCallRecorder.shared callDidEnd];
+    });
+}
+
+%end
+
+%hook LSRTCDrawerControlsSectionView
+
+- (void)layoutSubviews {
+    %orig;
+    MSGP_GUARD(@"callrec", {
+        [MSGPCallRecordControl installAboveRow:self];
     });
 }
 

@@ -729,7 +729,7 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
             MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecAuto, MSGPL(@"row.callrecauto.title"),
                                        MSGPL(@"row.callrecauto.desc"), @"bolt.circle"), on),
             MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecFloatingButton, MSGPL(@"row.callrecfloating.title"),
-                                       MSGPL(@"row.callrecfloating.desc"), @"dot.circle.and.hand.point.up.left.fill"), on),
+                                       MSGPL(@"row.callrecfloating.desc"), @"record.circle"), on),
         ]),
         MSGPSection(nil, @[
             MSGPGatedRow(MSGPActionRow(kActionCallRecList, MSGPL(@"row.callreclist.title"),
