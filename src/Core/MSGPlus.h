@@ -80,7 +80,6 @@ extern NSString *const MSGPKeyCallConfirmation;     // Ask before an audio or vi
 extern NSString *const MSGPKeyCallRecEnabled;        // Master switch for recording calls
 extern NSString *const MSGPKeyCallRecAuto;           // Start recording the moment a call begins
 extern NSString *const MSGPKeyCallRecFloatingButton; // Show the floating record button during a call
-extern NSString *const MSGPKeyCallRecBookmark;       // Security-scoped bookmark to the chosen save folder
 
 #pragma mark Privacy
 extern NSString *const MSGPKeyReadChatsAnonymously;  // Open a chat without sending a read receipt

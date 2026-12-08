@@ -98,19 +98,6 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
     }
 }
 
-- (NSData *)dataForKey:(NSString *)key {
-    id value = [_defaults objectForKey:key];
-    return [value isKindOfClass:NSData.class] ? value : nil;
-}
-
-- (void)setData:(NSData *)value forKey:(NSString *)key {
-    if (value) {
-        [_defaults setObject:value forKey:key];
-    } else {
-        [_defaults removeObjectForKey:key];
-    }
-}
-
 - (void)commit {
     [_defaults synchronize];
     [NSNotificationCenter.defaultCenter

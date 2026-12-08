@@ -1,9 +1,9 @@
-// Where recordings land. The user picks a folder once in Settings; a
-// security-scoped bookmark to it is kept, and each finished recording is copied
-// there. With no folder set, or if the folder has gone, the recording is kept
-// in the app container instead, so one is never lost.
+// Where recordings land: always the app container, under
+// Library/Application Support/MessengerPlus/Recordings/<kind>. The library
+// screen lists them and offers a Save to Files export; nothing here asks for a
+// folder or a permission.
 
-#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -11,25 +11,16 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// Presents the folder picker from @c presenter and stores a bookmark to the
-/// chosen folder. @c completion runs on the main queue with the folder, or with
-/// nil and nil when the user cancels, or nil and an error when it could not be
-/// bookmarked. The picker is only ever raised from Settings, never during a call.
-void MSGPFilesRequestDestination(UIViewController *presenter,
-                                 void (^_Nullable completion)(NSURL *_Nullable folder,
-                                                              NSError *_Nullable error));
+/// The container folder for one kind ("audio", "video"), created on demand.
+NSURL *_Nullable MSGPRecordingsFolder(NSString *kind);
 
-/// Copies @c sourceURL into the chosen folder at @c subpath (e.g.
-/// @c "Recordings/audio/Call ....m4a"), falling back to the app container when no
-/// folder is set or it cannot be reached. @c completion runs on an arbitrary
-/// queue with the saved URL, or with nil and an error only when even the
-/// fallback failed. Collisions are resolved by numbering, so nothing overwrites.
+/// Copies @c sourceURL into the container at @c subpath (e.g.
+/// @c "Recordings/audio/Call ....m4a"), numbering around any name collision.
+/// @c completion runs on an arbitrary queue with the saved URL, or nil and an
+/// error on failure.
 void MSGPFilesSave(NSURL *sourceURL, NSString *subpath,
                    void (^_Nullable completion)(NSURL *_Nullable saved,
                                                 NSError *_Nullable error));
-
-/// The chosen folder's display name, or nil when none is set or it has gone.
-NSString *_Nullable MSGPFilesDestinationName(void);
 
 #ifdef __cplusplus
 }
