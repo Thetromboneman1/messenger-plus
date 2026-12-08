@@ -1,0 +1,37 @@
+// The capture engine. Taps the app's own voice-processing audio unit through a
+// fishhook rebind of AudioUnitRender and writes the PCM to an m4a with
+// ExtAudioFile. The call-screen hooks drive its call-active state; the overlay
+// reads isRecording and currentDuration.
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// Posted on start and on stop, so the floating overlay re-reads live.
+extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
+
+@interface MSGPCallRecorder : NSObject
+
+@property (class, readonly) MSGPCallRecorder *shared;
+
+@property (nonatomic, readonly, getter=isRecording) BOOL recording;
+
+/// Seconds since the current recording began, or 0 when idle.
+@property (nonatomic, readonly) NSTimeInterval currentDuration;
+
+/// Rebinds the AudioToolbox entry points once; safe to call repeatedly.
+- (void)installAudioHooksIfNeeded;
+
+/// The call screen appeared. Starts capture itself when auto-record is on.
+- (void)callDidBecomeActiveWithPeerName:(nullable NSString *)peerName;
+
+/// The call screen went away. Finalizes any recording in progress.
+- (void)callDidEnd;
+
+- (void)startRecording;
+- (void)stopRecording;
+- (void)toggleRecording;
+
+@end
+
+NS_ASSUME_NONNULL_END

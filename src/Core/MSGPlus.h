@@ -76,6 +76,13 @@ extern NSString *const MSGPKeyDownloadHDMedia;    // Save the original file, not
 #pragma mark Calls
 extern NSString *const MSGPKeyCallConfirmation;     // Ask before an audio or video call
 
+#pragma mark Call recording
+extern NSString *const MSGPKeyCallRecEnabled;        // Master switch for recording calls
+extern NSString *const MSGPKeyCallRecAuto;           // Start recording the moment a call begins
+extern NSString *const MSGPKeyCallRecFaceID;         // Require Face ID or the passcode to open the library
+extern NSString *const MSGPKeyCallRecMaxStorageMB;   // Cap in megabytes; the oldest unpinned go first
+extern NSString *const MSGPKeyCallRecFloatingButton; // Show the floating record button during a call
+
 #pragma mark Privacy
 extern NSString *const MSGPKeyReadChatsAnonymously;  // Open a chat without sending a read receipt
 extern NSString *const MSGPKeyNoScreenshotDetection; // Never report a screenshot

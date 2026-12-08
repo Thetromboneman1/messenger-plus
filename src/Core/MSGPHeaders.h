@@ -67,6 +67,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)handleButtonTap;                                          // "v16@0:8"
 @end
 
+/// The voice / video call screen (RTCAndSpark). Hosted by
+/// LSRTCModalCallScreenViewController; its appear / disappear bracket the call.
+@interface LSRTCCallViewController : UIViewController
+- (void)viewDidAppear:(BOOL)animated;      // "v20@0:8B16"
+- (void)viewDidDisappear:(BOOL)animated;   // "v20@0:8B16"
+@end
+
 @interface MSGEphemeralMediaViewController : UIViewController
 - (void)_didCaptureContent;                                       // "v16@0:8"
 - (void)_updateSeenStatusStoreForCurrentMedia;   // the chat open receipt, "v16@0:8"

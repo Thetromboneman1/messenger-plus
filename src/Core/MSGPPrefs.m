@@ -46,6 +46,14 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         // A tap on a call button places a real call, so the guard that stops it
         // is the user's to switch on.
         MSGPKeyCallConfirmation : @NO,
+        // Recording another person's call captures their voice without telling
+        // them, so the master switch is the user's to turn on. The in-call
+        // indicator is always shown while recording, never behind a flag.
+        MSGPKeyCallRecEnabled : @NO,
+        MSGPKeyCallRecAuto : @NO,
+        MSGPKeyCallRecFaceID : @YES,
+        MSGPKeyCallRecFloatingButton : @YES,
+        MSGPKeyCallRecMaxStorageMB : @500,
         // Withholding a read receipt changes what other people are told, so it
         // is the user's call to make rather than a default.
         MSGPKeyReadChatsAnonymously : @NO,
