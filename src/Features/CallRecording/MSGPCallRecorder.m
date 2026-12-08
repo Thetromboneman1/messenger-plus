@@ -13,6 +13,8 @@
 
 NSNotificationName const MSGPCallRecordingStateDidChangeNotification =
     @"MSGPlusCallRecordingStateDidChangeNotification";
+NSNotificationName const MSGPCallDidEndNotification =
+    @"MSGPlusCallDidEndNotification";
 
 // The host renders call audio through a voice-processing audio unit. We learn
 // that unit's handle by rebinding AudioOutputUnitStart/Stop, then read its
@@ -86,10 +88,23 @@ static OSStatus MSGPAudioOutputUnitStart(AudioUnit unit) {
 }
 
 static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
-    // Drop the handle the instant its unit stops: a later record tap must never
-    // reach AudioUnitGetProperty on a unit that has since been torn down.
-    if (unit == atomic_load(&gActiveUnit)) atomic_store(&gActiveUnit, NULL);
-    return gOrigAudioOutputUnitStop(unit);
+    // The call screen outlives the call (it shows post-call survey and rating),
+    // so its viewDidDisappear never marks the end. The call's own audio unit
+    // stopping is the reliable end signal: drop the handle so no later record tap
+    // queries a torn-down unit, and end the recording.
+    // shortcut: a mid-call stop/restart of this unit (a rare interruption) would
+    // end the recording early; revisit if interruptions prove common.
+    BOOL wasCallUnit = (unit == atomic_load(&gActiveUnit));
+    if (wasCallUnit) atomic_store(&gActiveUnit, NULL);
+    OSStatus err = gOrigAudioOutputUnitStop(unit);
+    if (wasCallUnit) {
+        MSGP_GUARD(@"callrec", {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [MSGPCallRecorder.shared callDidEnd];
+            });
+        });
+    }
+    return err;
 }
 
 - (void)installAudioHooksIfNeeded {
@@ -114,6 +129,10 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     self.callActive = NO;
     if (self.isRecording) [self stopRecording];
     atomic_store(&gActiveUnit, NULL);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter
+            postNotificationName:MSGPCallDidEndNotification object:self];
+    });
 }
 
 - (void)audioUnitDidStart:(AudioUnit)unit {
@@ -167,7 +186,10 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
         return;
     }
 
-    NSString *name = [NSString stringWithFormat:@"Call %@.m4a", [self timestamp]];
+    // {chat name}_{dd-MM-yyyy}_{HH-mm-ss}.m4a, no spaces. The name is read now so
+    // it reflects whoever the call settled on.
+    NSString *who = self.nameProvider ? [self sanitizedName:self.nameProvider()] : @"Call";
+    NSString *name = [NSString stringWithFormat:@"%@_%@.m4a", who, [self timestamp]];
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
     self.currentSubpath = [@"Recordings/audio" stringByAppendingPathComponent:name];
     AudioStreamBasicDescription file = {0};
@@ -250,9 +272,24 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         stamp = [[NSDateFormatter alloc] init];
-        stamp.dateFormat = @"yyyy-MM-dd HH-mm-ss";
+        // POSIX locale so a fixed format is never reshaped by the device's
+        // 12-hour clock or region (which was injecting " PM" into the name).
+        stamp.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        stamp.dateFormat = @"dd-MM-yyyy_HH-mm-ss";
     });
     return [stamp stringFromDate:NSDate.date];
+}
+
+// A filename-safe chat name: no spaces, none of the reserved path characters,
+// capped so one long group title cannot run the filename away. Falls back to a
+// generic name when there is nothing usable.
+- (NSString *)sanitizedName:(nullable NSString *)name {
+    NSCharacterSet *reserved = [NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|"];
+    NSString *s = [[name componentsSeparatedByCharactersInSet:reserved] componentsJoinedByString:@""];
+    s = [[s componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+         componentsJoinedByString:@""];
+    if (s.length == 0) return @"Call";
+    return s.length > 40 ? [s substringToIndex:40] : s;
 }
 
 - (void)postStateChange {

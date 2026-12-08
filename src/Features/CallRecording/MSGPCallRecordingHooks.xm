@@ -1,7 +1,6 @@
-// Call Recording: the call screen's appear and disappear bracket a call, so the
-// recorder's active state hangs off them. The record button is injected into the
-// in-call control row as it lays out, so it sits in the call's own view tree.
-// The audio tap is rebound once the call framework is present, before any call.
+// Call Recording: the screen appearing marks a call active; the end is detected
+// from the call's audio unit stopping, because the screen outlives the call (it
+// shows the post-call survey). The record button is injected into the control row.
 
 #import "MSGPCallRecordControl.h"
 #import "MSGPCallRecorder.h"
@@ -16,17 +15,21 @@
 
 %hook LSRTCCallViewController
 
-- (void)viewDidAppear:(BOOL)animated {
+// viewWillAppear, not viewDidAppear: the control row lays out between them, and
+// a call taken from the background lays out just once, so the gate must open now.
+- (void)viewWillAppear:(BOOL)animated {
     %orig;
     MSGP_GUARD(@"callrec", {
-        if (MSGPEnabled(MSGPKeyCallRecEnabled)) [MSGPCallRecorder.shared callDidBecomeActive];
-    });
-}
-
-- (void)viewDidDisappear:(BOOL)animated {
-    %orig;
-    MSGP_GUARD(@"callrec", {
-        [MSGPCallRecorder.shared callDidEnd];
+        if (!MSGPEnabled(MSGPKeyCallRecEnabled)) return;
+        // The call's status view model carries the other side's name as its title.
+        __weak id weakVC = self;
+        MSGPCallRecorder.shared.nameProvider = ^NSString * {
+            @try {
+                id title = [[weakVC valueForKey:@"callStatusViewModel"] valueForKey:@"title"];
+                return [title isKindOfClass:NSString.class] ? title : nil;
+            } @catch (__unused NSException *e) { return nil; }
+        };
+        [MSGPCallRecorder.shared callDidBecomeActive];
     });
 }
 
@@ -50,8 +53,7 @@ void MSGPInitCallRecordingHooks(void) {
     if (vc && [vc instancesRespondToSelector:@selector(viewDidAppear:)]) {
         MSGP_ONCE(gCallRecording) {
             %init(MSGPCallRecording);
-            // Rebind the audio entry points now, while the call framework is
-            // loaded but before a call starts the unit we need to tap.
+            // Rebind the audio entry points before any call starts its unit.
             [MSGPCallRecorder.shared installAudioHooksIfNeeded];
             MSGPDiag(@"callrec", @"call screen hooks installed");
         }

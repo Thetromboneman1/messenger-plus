@@ -8,12 +8,18 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Posted on start and on stop, so the floating overlay re-reads live.
+/// Posted on start and on stop, so the record control re-reads live.
 extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
+
+/// Posted once the call's audio ends, so the record control tears itself down.
+extern NSNotificationName const MSGPCallDidEndNotification;
 
 @interface MSGPCallRecorder : NSObject
 
 @property (class, readonly) MSGPCallRecorder *shared;
+
+/// YES between the call screen appearing and the call's audio ending.
+@property (nonatomic, readonly) BOOL callActive;
 
 @property (nonatomic, readonly, getter=isRecording) BOOL recording;
 
@@ -25,6 +31,11 @@ extern NSNotificationName const MSGPCallRecordingStateDidChangeNotification;
 
 /// Rebinds the AudioToolbox entry points once; safe to call repeatedly.
 - (void)installAudioHooksIfNeeded;
+
+/// Returns the current call's display name, read fresh when a recording starts
+/// (the call screen hook sets it, holding the controller weakly). nil when there
+/// is no name, and the file falls back to a generic one.
+@property (nonatomic, copy, nullable) NSString * _Nullable (^nameProvider)(void);
 
 /// The call screen appeared. Starts capture itself when auto-record is on.
 - (void)callDidBecomeActive;
