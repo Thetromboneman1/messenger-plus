@@ -14,6 +14,16 @@ extern "C" {
 /// The container folder for one kind ("audio", "video"), created on demand.
 NSURL *_Nullable MSGPRecordingsFolder(NSString *kind);
 
+/// Saves a video file into the Photos library, in the named album (created if it
+/// does not exist), using full access. @c completion runs on the main queue;
+/// @c ok is NO if access was refused or the save failed.
+void MSGPPhotosSaveVideo(NSURL *fileURL, NSString *albumName,
+                         void (^_Nullable completion)(BOOL ok, NSError *_Nullable error));
+
+/// YES when the app has read-write Photos access (so the album can be made and
+/// written). The permission row reads this to show its state.
+BOOL MSGPPhotosAccessGranted(void);
+
 /// Copies @c sourceURL into the container at @c subpath (e.g.
 /// @c "Recordings/audio/Call ....m4a"), numbering around any name collision.
 /// @c completion runs on an arbitrary queue with the saved URL, or nil and an

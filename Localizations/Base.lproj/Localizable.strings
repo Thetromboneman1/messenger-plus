@@ -15,14 +15,8 @@
 "appicon.error.failed" = "Could not change the app icon.";
 "appicon.error.unsupported" = "This device does not support alternate icons.";
 
-"callrec.action.delete" = "Delete";
-"callrec.action.save" = "Save to Files";
-"callrec.delete.message" = "This recording will be deleted. This cannot be undone.";
-"callrec.delete.title" = "Delete Recording";
-"callrec.export.failed" = "Could not export the recording.";
-"callrec.list.empty" = "No recordings yet. Recorded calls appear here.";
-"callrec.list.title" = "Recordings";
-"callrec.play.failed" = "Could not play this recording.";
+"callrec.photos.granted" = "Granted";
+"callrec.photos.request" = "Request";
 "callrec.save.failed" = "Could not save the recording.";
 
 "cat.appearance.summary" = "Alternate app icons";
@@ -80,12 +74,12 @@
 "row.callconfirm.title" = "Call Confirmation";
 "row.callrecauto.desc" = "Start recording the moment a call begins";
 "row.callrecauto.title" = "Auto Record";
-"row.callrecenabled.desc" = "Record the audio of voice and video calls";
+"row.callrecenabled.desc" = "Record voice calls, and video calls with video";
 "row.callrecenabled.title" = "Record Calls";
 "row.callrecfloating.desc" = "Show the record button during a call";
 "row.callrecfloating.title" = "Record Button";
-"row.callreclist.desc" = "Play, export and delete saved calls";
-"row.callreclist.title" = "Recordings";
+"row.callrecphotos.desc" = "Video calls are saved to a Messenger Plus album in Photos";
+"row.callrecphotos.title" = "Save to Photos";
 "row.checkupdate.desc" = "See if a newer version is available.";
 "row.checkupdate.title" = "Check for Update";
 "row.clearcache.title" = "Clear Cache";

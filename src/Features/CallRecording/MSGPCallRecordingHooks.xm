@@ -9,7 +9,38 @@
 #import "MSGPTrace.h"
 #import "MSGPlus.h"
 
+#import <CoreVideo/CoreVideo.h>
+#import <IOSurface/IOSurfaceRef.h>
 #import <objc/runtime.h>
+
+// The remote picture the render view just drew: on the CVPixelBuffer path it is
+// in _pixelBuffer, but this build renders through an IOSurface, leaving
+// _pixelBuffer null and the frame in _ioSurface. Read whichever holds it (ivars
+// looked up by name once) and return a +1 CVPixelBuffer the caller must release.
+static CVPixelBufferRef MSGPCopyRenderPixelBuffer(UIView *view) {
+    static ptrdiff_t pbOff = -2, surfOff = -2;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Class c = objc_getClass("LSVideoRenderIOSurfaceView");
+        Ivar a = class_getInstanceVariable(c, "_pixelBuffer");
+        Ivar b = class_getInstanceVariable(c, "_ioSurface");
+        pbOff = a ? ivar_getOffset(a) : -1;
+        surfOff = b ? ivar_getOffset(b) : -1;
+    });
+    uint8_t *base = (uint8_t *)(__bridge void *)view;
+    if (pbOff >= 0) {
+        CVPixelBufferRef pb = *(CVPixelBufferRef *)(base + pbOff);
+        if (pb) return (CVPixelBufferRef)CFRetain(pb);
+    }
+    if (surfOff >= 0) {
+        IOSurfaceRef surface = *(IOSurfaceRef *)(base + surfOff);
+        CVPixelBufferRef pb = NULL;
+        if (surface && CVPixelBufferCreateWithIOSurface(kCFAllocatorDefault, surface, NULL, &pb) == kCVReturnSuccess) {
+            return pb;   // +1
+        }
+    }
+    return NULL;
+}
 
 %group MSGPCallRecording
 
@@ -41,6 +72,28 @@
     %orig;
     MSGP_GUARD(@"callrec", {
         [MSGPCallRecordControl installAboveRow:self];
+    });
+}
+
+%end
+
+// The remote participant's video renders here; each decoded frame passes through
+// renderFrame:cropType:, where it is drawn into the view's own pixel buffer. We
+// let it draw, then hand that buffer to the recorder for the video track.
+%hook LSVideoRenderIOSurfaceView
+
+// frame is a C++ __RSVideoFrame*, not an NSObject: type it void * so ARC never
+// tries to retain it. We read the drawn picture from the view's ivar instead.
+- (void)renderFrame:(void *)frame cropType:(NSInteger)cropType {
+    %orig;
+    MSGP_GUARD(@"callrec", {
+        if (!MSGPCallRecorder.shared.isRecording) return;
+        CVPixelBufferRef pb = MSGPCopyRenderPixelBuffer(self);
+        if (!pb) return;
+        static dispatch_once_t oOk;
+        dispatch_once(&oOk, ^{ MSGPDiag(@"callrec", @"video capture %zux%zu", CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb)); });
+        [MSGPCallRecorder.shared appendVideoPixelBuffer:pb fromSource:(__bridge void *)self];
+        CVPixelBufferRelease(pb);
     });
 }
 

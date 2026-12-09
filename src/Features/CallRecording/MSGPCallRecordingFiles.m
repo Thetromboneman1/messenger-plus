@@ -2,6 +2,8 @@
 
 #import "MSGPResources.h"
 
+#import <Photos/Photos.h>
+
 static NSString *const kErrorDomain = @"com.shajon.msgplus.callrec";
 
 static NSError *MSGPFilesError(void) {
@@ -54,4 +56,72 @@ void MSGPFilesSave(NSURL *sourceURL, NSString *subpath,
         }
         if (completion) completion(saved, saved ? nil : MSGPFilesError());
     });
+}
+
+#pragma mark - Photos
+
+BOOL MSGPPhotosAccessGranted(void) {
+    PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
+    return status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited;
+}
+
+static PHAssetCollection *MSGPPhotosAlbum(NSString *name) {
+    PHFetchOptions *opts = [[PHFetchOptions alloc] init];
+    opts.predicate = [NSPredicate predicateWithFormat:@"title = %@", name];
+    return [PHAssetCollection fetchAssetCollectionsWithType:PHAssetCollectionTypeAlbum
+                                                    subtype:PHAssetCollectionSubtypeAny
+                                                    options:opts].firstObject;
+}
+
+static void MSGPPhotosAddVideo(NSURL *fileURL, PHAssetCollection *album,
+                               void (^completion)(BOOL, NSError *)) {
+    [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{
+        PHAssetChangeRequest *asset =
+            [PHAssetChangeRequest creationRequestForAssetFromVideoAtFileURL:fileURL];
+        if (album) {
+            [[PHAssetCollectionChangeRequest changeRequestForAssetCollection:album]
+                addAssets:@[asset.placeholderForCreatedAsset]];
+        }
+    } completionHandler:^(BOOL success, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(success, error); });
+    }];
+}
+
+void MSGPPhotosSaveVideo(NSURL *fileURL, NSString *albumName,
+                         void (^completion)(BOOL, NSError *)) {
+    void (^save)(void) = ^{
+        PHAssetCollection *album = MSGPPhotosAlbum(albumName);
+        if (album) { MSGPPhotosAddVideo(fileURL, album, completion); return; }
+        // No album yet: create it, then add into it (or into the library alone if
+        // the lookup of the just-created album somehow fails).
+        __block NSString *localId = nil;
+        [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{
+            localId = [PHAssetCollectionChangeRequest creationRequestForAssetCollectionWithTitle:albumName]
+                .placeholderForCreatedAssetCollection.localIdentifier;
+        } completionHandler:^(BOOL created, NSError *error) {
+            PHAssetCollection *made = (created && localId)
+                ? [PHAssetCollection fetchAssetCollectionsWithLocalIdentifiers:@[localId] options:nil].firstObject
+                : nil;
+            MSGPPhotosAddVideo(fileURL, made, completion);
+        }];
+    };
+
+    // Full (read-write) access: a clean single "Messenger Plus" album needs to
+    // find and add to an existing collection, which add-only cannot do.
+    PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
+    if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
+        save();
+        return;
+    }
+    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite
+                                               handler:^(PHAuthorizationStatus granted) {
+        if (granted == PHAuthorizationStatusAuthorized || granted == PHAuthorizationStatusLimited) {
+            save();
+        } else if (completion) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(NO, [NSError errorWithDomain:kErrorDomain code:2
+                    userInfo:@{ NSLocalizedDescriptionKey : @"Photos access was not granted" }]);
+            });
+        }
+    }];
 }

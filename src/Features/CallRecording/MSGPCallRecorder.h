@@ -5,6 +5,7 @@
 // control reads isRecording and currentDuration.
 
 #import <Foundation/Foundation.h>
+#import <CoreVideo/CoreVideo.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -32,9 +33,8 @@ extern NSNotificationName const MSGPCallDidEndNotification;
 /// Rebinds the AudioToolbox entry points once; safe to call repeatedly.
 - (void)installAudioHooksIfNeeded;
 
-/// Returns the current call's display name, read fresh when a recording starts
-/// (the call screen hook sets it, holding the controller weakly). nil when there
-/// is no name, and the file falls back to a generic one.
+/// The current call's display name, read when a recording starts; nil falls back
+/// to a generic file name.
 @property (nonatomic, copy, nullable) NSString * _Nullable (^nameProvider)(void);
 
 /// The call screen appeared. Starts capture itself when auto-record is on.
@@ -47,6 +47,10 @@ extern NSNotificationName const MSGPCallDidEndNotification;
 - (void)stopRecording;
 - (void)toggleRecording;
 - (void)togglePause;
+
+/// Feeds one decoded remote-video frame into the running recording, muxed with the
+/// audio at the end. @c source locks the recording onto one feed. Render-thread safe.
+- (void)appendVideoPixelBuffer:(CVPixelBufferRef)pixelBuffer fromSource:(void *)source;
 
 @end
 

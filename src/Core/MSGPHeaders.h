@@ -78,6 +78,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)layoutSubviews;
 @end
 
+/// Remote video render view (RTCAndSpark); frames arrive via renderFrame:cropType:.
+/// frame is a C++ __RSVideoFrame*, so it is typed void * to keep ARC off it.
+@interface LSVideoRenderIOSurfaceView : UIView
+- (void)renderFrame:(void *)frame cropType:(NSInteger)cropType;
+@end
+
 @interface MSGEphemeralMediaViewController : UIViewController
 - (void)_didCaptureContent;                                       // "v16@0:8"
 - (void)_updateSeenStatusStoreForCurrentMedia;   // the chat open receipt, "v16@0:8"
