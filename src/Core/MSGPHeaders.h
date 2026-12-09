@@ -73,9 +73,20 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)viewDidDisappear:(BOOL)animated;   // "v20@0:8B16"
 @end
 
-/// In-call control row (RTCAndSpark); the record button anchors above it.
+/// In-call control row (RTCAndSpark); the record control sits above it.
 @interface LSRTCDrawerControlsSectionView : UIView
 - (void)layoutSubviews;
+- (void)willMoveToWindow:(nullable UIWindow *)newWindow;
+@end
+
+/// Full-screen drawer host (RTCAndSpark); its hit test reaches the overflowing control.
+@interface LSRTCDrawerView : UIView
+- (nullable UIView *)hitTest:(CGPoint)point withEvent:(nullable UIEvent *)event;
+@end
+
+/// Hosts the call's controls (RTCAndSpark); the one call that shows/hides them.
+@interface LSRTCOverlayViewController : UIViewController
+- (void)setOverlayHidden:(BOOL)hidden animated:(BOOL)animated;
 @end
 
 /// Remote video render view (RTCAndSpark); frames arrive via renderFrame:cropType:.

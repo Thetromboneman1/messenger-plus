@@ -66,6 +66,8 @@ static CVPixelBufferRef MSGPCopyRenderPixelBuffer(UIView *view) {
 
 %end
 
+// The controls row lays out when the buttons show, and leaves the window when they hide;
+// those bracket the control's own fade up and slide down, driven on the stable drawer.
 %hook LSRTCDrawerControlsSectionView
 
 - (void)layoutSubviews {
@@ -73,6 +75,28 @@ static CVPixelBufferRef MSGPCopyRenderPixelBuffer(UIView *view) {
     MSGP_GUARD(@"callrec", {
         [MSGPCallRecordControl installAboveRow:self];
     });
+}
+
+- (void)willMoveToWindow:(UIWindow *)newWindow {
+    %orig;
+    MSGP_GUARD(@"callrec", {
+        if (!newWindow) [MSGPCallRecordControl controlsRowDidLeave];
+    });
+}
+
+%end
+
+// The record control draws above its card but outside its bounds, so a plain hit test
+// drops touches that land on it. The drawer is the frontmost view over that spot, so route
+// those touches to the control here; everything else falls through to the normal hit test.
+%hook LSRTCDrawerView
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    MSGP_GUARD(@"callrec", {
+        UIView *hit = [MSGPCallRecordControl hitTestControl:point fromView:self];
+        if (hit) return hit;
+    });
+    return %orig;
 }
 
 %end

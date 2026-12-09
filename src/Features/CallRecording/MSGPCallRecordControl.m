@@ -11,6 +11,7 @@ static const CGFloat kPause = 38.0;    // secondary pause button
 static const CGFloat kDot = 7.0;       // live recording dot
 static const CGFloat kPad = 5.0;       // inset at each end of the pill
 static const CGFloat kGap = 8.0;       // between items
+static const CGFloat kDrop = 90.0;     // how far the control slides down as it fades out
 
 static UIColor *MSGPRecRed(void) { return [UIColor colorWithRed:1.0 green:0.26 blue:0.21 alpha:1.0]; }
 
@@ -24,38 +25,96 @@ static UIColor *MSGPRecRed(void) { return [UIColor colorWithRed:1.0 green:0.26 b
 @property (nonatomic, strong, nullable) NSTimer *ticker;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *idleConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *recordingConstraints;
+@property (nonatomic, strong, nullable) NSLayoutConstraint *bottomPin;   // control.bottom == drawer.top + rest
+@property (nonatomic) BOOL shown;
 @end
+
+// The one live control for the current call. Weak: it is owned by its superview,
+// and goes nil on its own when the call screen tears down.
+static __weak MSGPCallRecordControl *gControl;
 
 @implementation MSGPCallRecordControl
 
-// The control row sits in an 80pt card, so a button anchored above it falls
-// outside that card and iOS stops delivering touches. The view is parented on a
-// full-screen ancestor, with its position still tied to the row.
+// The control is parented on LSRTCDrawerView, which stays in the window for the whole call,
+// rather than on the card that holds the five native buttons. The card's hide animation
+// slides it down while widening it about its centre, and a child of the card inherits that
+// sideways motion. Pinned to the drawer instead, the control keeps a fixed horizontal x; its
+// resting height is captured from the card (refined upward as the card slides up into place),
+// and its own show and hide are driven straight up and down here (see controlsRowDidLeave),
+// so it fades in and drops out vertically in step with the buttons, never canting sideways.
 + (void)installAboveRow:(UIView *)row {
     if (!MSGPEnabled(MSGPKeyCallRecEnabled) || !MSGPEnabled(MSGPKeyCallRecFloatingButton)) return;
-    // The row lays out again as the call tears down; only a live call gets a
-    // control, so a stale one is not re-added to drift in the corner.
-    if (!MSGPCallRecorder.shared.callActive) return;
+    if (!MSGPCallRecorder.shared.callActive || !row.window) return;
 
-    UIView *host = row.superview;
-    while (host.superview && ![host.superview isKindOfClass:UIWindow.class] &&
-           host.bounds.size.height < 240) {
-        host = host.superview;
+    Class drawerCls = NSClassFromString(@"LSRTCDrawerView");
+    UIView *anchor = row;
+    while (anchor && drawerCls && ![anchor isKindOfClass:drawerCls]) anchor = anchor.superview;
+    Class cardCls = NSClassFromString(@"LSRTCDrawerCardView");
+    UIView *card = row;
+    while (card && cardCls && ![card isKindOfClass:cardCls]) card = card.superview;
+    if (!anchor || !card) return;
+
+    CGRect cardInAnchor = [card convertRect:card.bounds toView:anchor];
+    CGFloat wantBottom = CGRectGetMinY(cardInAnchor) - 12;   // rest: control.bottom == card.top - 12
+
+    // Skip until the card is positioned in its resting region near the bottom. Its first
+    // layout sits at the origin, which would pin the control to the top-left corner.
+    if (CGRectGetMinY(cardInAnchor) < CGRectGetHeight(anchor.bounds) * 0.5) return;
+
+    MSGPCallRecordControl *control = gControl;
+    BOOL created = NO;
+    if (!control || control.window != anchor.window) {
+        control = [[self alloc] init];
+        control.translatesAutoresizingMaskIntoConstraints = NO;
+        control.alpha = 0.0;
+        control.transform = CGAffineTransformMakeTranslation(0, kDrop);
+        [anchor addSubview:control];
+        gControl = control;
+        control.bottomPin = [control.bottomAnchor constraintEqualToAnchor:anchor.topAnchor constant:wantBottom];
+        [NSLayoutConstraint activateConstraints:@[
+            [control.heightAnchor constraintEqualToConstant:kHeight],
+            [control.leadingAnchor constraintEqualToAnchor:anchor.leadingAnchor constant:CGRectGetMinX(cardInAnchor)],
+            control.bottomPin,
+        ]];
+        created = YES;
     }
-    if (!host) return;
-    for (UIView *view in host.subviews) if ([view isKindOfClass:self]) return;
 
-    MSGPCallRecordControl *control = [[self alloc] init];
-    control.translatesAutoresizingMaskIntoConstraints = NO;
-    [host addSubview:control];
-    [NSLayoutConstraint activateConstraints:@[
-        [control.leadingAnchor constraintEqualToAnchor:row.leadingAnchor],
-        [control.bottomAnchor constraintEqualToAnchor:row.topAnchor constant:-12],
-        [control.heightAnchor constraintEqualToConstant:kHeight],
-    ]];
-    // Place it at its final frame at once; install runs inside the drawer's own
-    // layout, often mid animation, so it would otherwise slide in from the corner.
-    [UIView performWithoutAnimation:^{ [host layoutIfNeeded]; }];
+    // The card slides up into place, so only ever refine the pin upward, and fade the control
+    // in once the card has settled fully on screen and the pin has stopped moving: a frame read
+    // mid-slide would otherwise pin it too low and show it before it reached rest.
+    BOOL refined = NO;
+    if (!created && wantBottom < control.bottomPin.constant - 0.5) { control.bottomPin.constant = wantBottom; refined = YES; }
+    BOOL settled = CGRectGetMaxY(cardInAnchor) <= CGRectGetHeight(anchor.bounds) + 0.5;
+    if (!control.shown && !refined && settled) {
+        control.shown = YES;
+        [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            control.alpha = 1.0;
+            control.transform = CGAffineTransformIdentity;
+        } completion:nil];
+    }
+}
+
+// The controls row left the window: the native controls are hiding. Slide the control
+// straight down and fade it out in place, matching the five buttons without inheriting
+// their sideways motion, and leave it parked for installAboveRow to bring back on the
+// next show.
++ (void)controlsRowDidLeave {
+    MSGPCallRecordControl *control = gControl;
+    if (!control || !control.shown) return;
+    control.shown = NO;
+    [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
+        control.alpha = 0.0;
+        control.transform = CGAffineTransformMakeTranslation(0, kDrop);
+    } completion:nil];
+}
+
+// The control sits above the card, outside its bounds, so a plain hit test drops touches on
+// it. The drawer hook routes them here. Ignore them while it is faded out of the way.
++ (nullable __kindof UIView *)hitTestControl:(CGPoint)point fromView:(UIView *)view {
+    MSGPCallRecordControl *control = gControl;
+    if (!control || control.window != view.window || control.alpha < 0.5) return nil;
+    CGPoint p = [view convertPoint:point toView:control];
+    return [control hitTest:p withEvent:nil];
 }
 
 - (instancetype)init {
