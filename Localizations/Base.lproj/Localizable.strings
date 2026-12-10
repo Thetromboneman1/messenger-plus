@@ -93,6 +93,8 @@
 "row.hidenotificationstab.title" = "Hide Notifications Tab";
 "row.hidepeopletab.desc" = "Remove the People tab from the tab bar";
 "row.hidepeopletab.title" = "Hide People Tab";
+"row.hidepymk.desc" = "Remove the People You May Know suggestions from the chat list";
+"row.hidepymk.title" = "Hide People You May Know";
 "row.hidereplybar.desc" = "Remove the reply bar from the Stories viewer";
 "row.hidereplybar.title" = "Hide Reply Bar";
 "row.language.title" = "Language";

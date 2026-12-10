@@ -801,6 +801,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                               MSGPL(@"row.hidemetaai.desc"), @"sparkles"),
                 MSGPSwitchRow(MSGPKeyHideAlsoFromMeta, MSGPL(@"row.hidealsofrommeta.title"),
                               MSGPL(@"row.hidealsofrommeta.desc"), @"rectangle.stack"),
+                MSGPSwitchRow(MSGPKeyHidePeopleYouMayKnow, MSGPL(@"row.hidepymk.title"),
+                              MSGPL(@"row.hidepymk.desc"), @"person.2.slash"),
             ]),
             MSGPSection(nil, @[
                 MSGPSwitchRow(MSGPKeyHidePeopleTab, MSGPL(@"row.hidepeopletab.title"),

@@ -13,6 +13,7 @@ extern void MSGPInitAppIconHooks(void);
 extern void MSGPInitPlusHooks(void);
 extern void MSGPInitStoryHooks(void);
 extern void MSGPInitTabBarHooks(void);
+extern void MSGPInitInboxHooks(void);
 extern void MSGPInitMediaHooks(void);
 extern void MSGPInitCallHooks(void);
 extern void MSGPInitCallRecordingHooks(void);
@@ -29,6 +30,7 @@ static void MSGPInstallHooks(void) {
     MSGPInitPlusHooks();
     MSGPInitStoryHooks();
     MSGPInitTabBarHooks();
+    MSGPInitInboxHooks();
     MSGPInitMediaHooks();
     MSGPInitCallHooks();
     MSGPInitCallRecordingHooks();

@@ -12,6 +12,7 @@ NSString *const MSGPTabBarFractionKey = @"fraction";
 
 NSString *const MSGPKeyHideMetaAI = @"hideMetaAI";
 NSString *const MSGPKeyHideAlsoFromMeta = @"hideAlsoFromMeta";
+NSString *const MSGPKeyHidePeopleYouMayKnow = @"hidePeopleYouMayKnow";
 
 NSString *const MSGPKeyMetaPlus = @"metaSubscriberFeatures";
 

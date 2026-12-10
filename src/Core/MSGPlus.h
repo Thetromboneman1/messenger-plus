@@ -40,6 +40,7 @@ extern NSString *const MSGPTabBarFractionKey;
 #pragma mark Chrome
 extern NSString *const MSGPKeyHideMetaAI;          // Remove the Meta AI tab
 extern NSString *const MSGPKeyHideAlsoFromMeta;   // Drop the cross-promotion section from the menu
+extern NSString *const MSGPKeyHidePeopleYouMayKnow; // Drop the People You May Know strip from the chat list
 
 #pragma mark Subscriber features
 extern NSString *const MSGPKeyMetaPlus;            // Preview Meta's paid subscriber features
