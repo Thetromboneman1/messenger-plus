@@ -30,6 +30,7 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
     return @{
         MSGPKeyHideMetaAI : @YES,
         MSGPKeyHideAlsoFromMeta : @YES,
+        MSGPKeyHidePeopleYouMayKnow : @YES,
         // This turns on paid subscriber UI the servers have not granted, and
         // acting on such a perk can get the account flagged, so it stays a
         // deliberate opt-in behind its confirmation.
