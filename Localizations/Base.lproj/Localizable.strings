@@ -31,6 +31,8 @@
 "cat.logs.title" = "Logs";
 "cat.media.summary" = "HD uploads and view-once media";
 "cat.media.title" = "Media";
+"cat.notifications.summary" = "See which notification permissions this build carries";
+"cat.notifications.title" = "Notifications";
 "cat.privacy.summary" = "What Messenger reports about you";
 "cat.privacy.title" = "Privacy";
 "cat.stories.summary" = "View anonymously and clean up the viewer";
@@ -43,6 +45,7 @@
 
 "footer.callrec" = "Recording stays off until you turn it on. While a recording runs, an indicator is shown on the call.";
 "footer.metaplus" = "Preview only. Server-side features will not work.";
+"footer.notifyexport" = "Writes everything above to a JSON file, entitlement keys and all, so a bug report can carry the readings rather than a description of them.";
 
 "info.appVersion" = "Messenger Version";
 "info.developer" = "Developer Name";
@@ -55,6 +58,75 @@
 "logs.recordedlines" = "Recorded Lines";
 
 "nav.settings" = "Settings";
+
+"notifydiag.bridge" = "Session Bridge";
+"notifydiag.bridge.absent" = "Not in the extension";
+"notifydiag.bridge.detail" = "The extension does not read the session from Messenger's own app group; its binary never names that group at all. It reads the session from the keychain, and a keychain group is the one thing re-signing keeps, with the team prefix rewritten and the name left alone. What a re-signed build needs, then, is a small library inside the extension that points it at the group this signature did get. That library is shipped inside the extension by the build and is what this checks for.";
+"notifydiag.bridge.installed" = "Installed in the extension";
+"notifydiag.bridge.native" = "Messenger's own entitlements";
+"notifydiag.checking" = "Checking…";
+"notifydiag.ent.communication" = "Communication Notifications";
+"notifydiag.ent.granted" = "Granted";
+"notifydiag.ent.missing" = "Missing";
+"notifydiag.ent.push" = "Push Notifications";
+"notifydiag.ent.timeSensitive" = "Time Sensitive Notifications";
+"notifydiag.entitlements" = "Notification Entitlements";
+"notifydiag.entitlements.count" = "%lu of %lu granted";
+"notifydiag.entitlements.detail" = "Messenger's notification path asks for three permissions, each read from this app's own signature. The certificate a build is signed with decides which it gets, so one the certificate did not grant is reported as missing rather than softened.";
+"notifydiag.extension" = "Service Extension";
+"notifydiag.extension.appStore" = "Present, App Store copy";
+"notifydiag.extension.decrypted" = "Present, decrypted";
+"notifydiag.extension.detail" = "Messenger sends most notifications with no text in them and has a small extension inside the app rewrite each one into the sentence you read. A build repackaged without that extension, or carrying a copy that is still encrypted, has nothing to do the rewriting, and every notification keeps the placeholder the server sent.";
+"notifydiag.extension.encrypted" = "Still encrypted";
+"notifydiag.extension.missing" = "Not in this build";
+"notifydiag.extension.unreadable" = "Cannot be read";
+"notifydiag.keychain" = "Keychain Sharing";
+"notifydiag.keychain.detail" = "Alongside the app group, the extension reads credentials from a shared keychain group. This one does survive re-signing: the team prefix in front of it is rewritten, but the name is kept, and the app and its extension are re-signed together. The name is what has to match, so what matters here is not whose prefix it carries.";
+"notifydiag.keychain.none" = "No keychain group";
+"notifydiag.out.bridgeMissing" = "This build was re-signed and the extension has no bridge, so it looks for the session under a group this signature never received and finds nothing. Reinstalling a build made by this project puts it back.";
+"notifydiag.out.bridgeNative" = "This install kept Messenger's own entitlements, so the extension already holds the real groups and reads the session directly. Nothing needs bridging.";
+"notifydiag.out.bridgeOk" = "The bridge is inside the extension, so it reads the session from the keychain group this signature holds.";
+"notifydiag.out.checking" = "iOS has not answered yet. Leave this page and come back in a moment.";
+"notifydiag.out.denied" = "Right now this build can show nothing at all. Open the iOS Settings app, go to Notifications, find Messenger, and allow it. Nothing here can do it for you.";
+"notifydiag.out.entMissing" = "Still outstanding: %@.";
+"notifydiag.out.entOk" = "All three are granted on this build.";
+"notifydiag.out.extAppStore" = "The extension is here and encrypted, which is what an App Store copy looks like; iOS decrypts it as it loads. That only matters on a repackaged build, which has no ticket to open it with.";
+"notifydiag.out.extEncrypted" = "The extension is here but its binary is still encrypted, so iOS cannot run it and every notification keeps the text the server sent. A decrypted copy of the app is what fixes this, not a setting.";
+"notifydiag.out.extMissing" = "This build has no service extension, so nothing can rewrite a notification. It was dropped when the app was repackaged; only a build that keeps it will show the real text.";
+"notifydiag.out.extOk" = "The extension is here and runnable.";
+"notifydiag.out.extUnreadable" = "Its binary could not be read, so whether it would run is unknown. This is usually a sandbox restriction rather than a broken build.";
+"notifydiag.out.keychainMismatch" = "This build holds %@, and the app expects %@. The extension cannot unlock what it fetched, so a notification it does receive may still arrive without its text.";
+"notifydiag.out.keychainNone" = "Nothing here names a keychain group: either this build was signed without one, or the app does not say which one it uses. The extension has no shared place to read the session from, so a notification it does receive may still arrive without its text.";
+"notifydiag.out.keychainOk" = "%@ matches what the app expects (%@), so the extension can read what it needs.";
+"notifydiag.out.keychainWildcard" = "%@ is a wildcard: it covers every keychain group under this team, including the one the app expects (%@). That is as good as naming it.";
+"notifydiag.out.noAlerts" = "Permission is granted, but alerts are switched off, so notifications arrive without appearing on screen. Turn alerts back on in the iOS Settings app, under Notifications, for Messenger.";
+"notifydiag.out.notAsked" = "Messenger has not asked for permission yet. It will when it next needs to, or you can grant it in the iOS Settings app under Notifications.";
+"notifydiag.out.permissionOk" = "Nothing to change: iOS is letting this build show notifications.";
+"notifydiag.out.pushMissing" = "This build carries no push entitlement, so Apple never delivers a notification to it in the first place. The certificate it was signed with is what decides this.";
+"notifydiag.out.pushOk" = "Signed for the %@ push environment.";
+"notifydiag.out.quiet" = "Provisional permission delivers quietly to the notification centre and never to the lock screen. Allowing it properly from a delivered notification, or in the iOS Settings app, lifts that.";
+"notifydiag.out.signDevelopment" = "A development signature means the device token belongs to Apple's sandbox gateway, while Meta's servers push to the production one. The two never meet, so no notification arrives at all. A distribution certificate is what this needs.";
+"notifydiag.out.signDistribution" = "Distribution-signed, which is what production push requires.";
+"notifydiag.out.signUnsigned" = "No push entitlement was found on this signature, so Apple delivers nothing to this build.";
+"notifydiag.permission" = "Notification Permission";
+"notifydiag.permission.allowed" = "Allowed";
+"notifydiag.permission.denied" = "Turned off in Settings";
+"notifydiag.permission.detail" = "iOS decides whether Messenger may show anything at all. If permission was refused, or alerts were turned off for it later, nothing else on this page matters: the notification is discarded before Messenger ever sees it. This is changed in the iOS Settings app, under Notifications, not here.";
+"notifydiag.permission.noAlerts" = "Allowed, alerts off";
+"notifydiag.permission.notAsked" = "Not asked yet";
+"notifydiag.permission.quiet" = "Quiet delivery only";
+"notifydiag.push" = "Push Entitlement";
+"notifydiag.push.detail" = "The certificate this build was signed with has to carry push permission, or Apple never delivers the notification in the first place. Both development and production count; which one appears depends on the certificate used to sign, and neither is better than the other for this.";
+"notifydiag.push.missing" = "Not signed for push";
+"notifydiag.signing" = "Signing Certificate";
+"notifydiag.signing.detail" = "A development certificate registers this device with Apple's sandbox push gateway, while Meta's servers send to the production one. The two never meet, so a development-signed build receives no notifications at all, however healthy everything else on this page looks. A distribution certificate is what carries production push. This is read from the signature, not from how the build was made.";
+"notifydiag.signing.development" = "Development";
+"notifydiag.signing.distribution" = "Distribution";
+"notifydiag.signing.unsigned" = "Not signed for push";
+"notifydiag.summary.failed" = "Not ready: %@. Until that is fixed, notifications arrive with the placeholder text the server sent.";
+"notifydiag.summary.ok" = "Everything the rich notification path needs is in place on this build.";
+"notifydiag.summary.separator" = ", ";
+"notifydiag.summary.unknown" = "Everything that could be read is in place. Not readable from here: %@.";
 
 "reset.confirm" = "Reset";
 "reset.message" = "Every option returns to its default. This cannot be undone.";
@@ -114,6 +186,8 @@
 "row.noautoadvance.title" = "Disable Auto-Advance";
 "row.noscreenshot.desc" = "Keep your screenshots from being reported in chats";
 "row.noscreenshot.title" = "No Screenshot Detection";
+"row.notifyexport.desc" = "Save these results as a JSON file";
+"row.notifyexport.title" = "Export Report";
 "row.notifyupdates.desc" = "Check for a new version on launch";
 "row.notifyupdates.title" = "Update Notifications";
 "row.readchats.desc" = "Open a chat without sending a read receipt";
@@ -150,6 +224,7 @@
 "toast.mediaSaveFailed" = "Could not save this media";
 "toast.mediaSaved" = "Saved to Photos";
 "toast.mediaSaving" = "Saving to Photos…";
+"toast.notifyExportFailed" = "Could not write the report";
 "toast.settingsReset" = "Settings reset";
 
 "update.failed" = "Couldn't check for updates.";

@@ -27,6 +27,7 @@
 #import "MSGPSheet.h"
 #import "MSGPToast.h"
 #import "MSGPCallRecordingFiles.h"
+#import "MSGPNotifyDiagnostics.h"
 #import "MSGPTrace.h"
 #import <objc/runtime.h>
 #import <Photos/Photos.h>
@@ -47,6 +48,8 @@ static NSString *const kRowIcon     = @"icon";
 static NSString *const kRowValue    = @"value";    // trailing value text (info / action)
 static NSString *const kRowLink     = @"link";     // tappable URL (info rows)
 static NSString *const kRowDanger   = @"danger";
+static NSString *const kRowIconTint = @"iconTint";  // overrides the shared icon colour
+static NSString *const kRowGlyph    = @"glyph";     // replaces the push chevron
 static NSString *const kRowCategory = @"category"; // detail sections for a menu row
 static NSString *const kRowConfirm  = @"confirmOnEnable"; // {title,message,confirm} alert before a switch turns on
 static NSString *const kRowDisabled = @"disabled";   // shown muted, and not tappable
@@ -72,6 +75,7 @@ static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionLogClear   = @"logClear";
 static NSString *const kActionCallRecPhotos = @"callRecPhotos";
+static NSString *const kActionNotifyExport  = @"notifyExport";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -431,7 +435,7 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
     cell.descLabel.hidden = (desc.length == 0);
 
     cell.iconView.image = MSGPSettingsIcon(row[kRowIcon]);
-    cell.iconView.tintColor = MSGPIconColor();
+    cell.iconView.tintColor = row[kRowIconTint] ?: MSGPIconColor();
 
     NSString *type = row[kRowType];
 
@@ -495,16 +499,18 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
                         [row[kRowKey] isEqualToString:kActionTabBarStyle];
         // An action row that pushes a page of its own adds its id to this test
         // (e.g. `|| [row[kRowKey] isEqualToString:kActionAppIcon]`).
-        BOOL showChevron = [type isEqualToString:kTypeCategory] ||
+        NSString *glyph = row[kRowGlyph];
+        BOOL showChevron = glyph != nil ||
+                           [type isEqualToString:kTypeCategory] ||
                            row[kRowCategory] != nil ||
                            isPicker ||
                            [row[kRowKey] isEqualToString:kActionAppIcon] ||
                            [row[kRowKey] isEqualToString:kActionLanguage] ||
                            [row[kRowKey] isEqualToString:kActionWelcome];
         if (showChevron) {
+            NSString *symbol = glyph ?: (isPicker ? @"chevron.up.chevron.down" : @"chevron.right");
             UIImageView *chevron = [[UIImageView alloc] initWithImage:
-                [UIImage msgp_symbolNamed:(isPicker ? @"chevron.up.chevron.down" : @"chevron.right")
-                                     size:13 weight:UIImageSymbolWeightSemibold]];
+                [UIImage msgp_symbolNamed:symbol size:13 weight:UIImageSymbolWeightSemibold]];
             chevron.tintColor = UIColor.tertiaryLabelColor;
             [chevron setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [chevron setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -591,6 +597,22 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
     NSURL *file = MSGPLogWriteExportFile();
     if (!file) {
         [MSGPToastManager.shared showMessage:MSGPL(@"toast.logEmpty") success:NO];
+        return;
+    }
+    UIActivityViewController *share =
+        [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.view;
+    share.popoverPresentationController.sourceRect =
+        CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+// Write the notification diagnostics to a JSON file and hand it to the share
+// sheet, so a bug report can carry the readings rather than a description.
+- (void)exportNotifyReport {
+    NSURL *file = [MSGPNotifyDiagnostics writeReportFile];
+    if (!file) {
+        [MSGPToastManager.shared showMessage:MSGPL(@"toast.notifyExportFailed") success:NO];
         return;
     }
     UIActivityViewController *share =
@@ -756,6 +778,59 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
 
 #pragma mark - Category definitions
 
+/// A check's icon and tint: a tick when it passes, a cross when it fails, a
+/// question mark when it could not be answered.
+static void MSGPNotifyGlyph(MSGPNotifyState state, NSString **icon, UIColor **tint) {
+    *icon = @"questionmark.circle.fill";
+    *tint = UIColor.systemGrayColor;
+    if (state == MSGPNotifyStatePass) { *icon = @"checkmark.seal.fill"; *tint = UIColor.systemGreenColor; }
+    else if (state == MSGPNotifyStateFail) { *icon = @"xmark.seal.fill"; *tint = UIColor.systemRedColor; }
+}
+
+/// A check's sub-rows: its child checks, or a single row repeating the check at
+/// the top of its own page so the footer below has something to be about.
+static NSArray<NSDictionary *> *MSGPNotifyCheckRows(MSGPNotifyCheck *check) {
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    NSArray<MSGPNotifyCheck *> *items = check.children.count ? check.children : @[ check ];
+    for (MSGPNotifyCheck *item in items) {
+        NSString *icon; UIColor *tint;
+        MSGPNotifyGlyph(item.state, &icon, &tint);
+        NSMutableDictionary *row = [MSGPInfoRow(item.title, item.value, icon, nil) mutableCopy];
+        row[kRowIconTint] = tint;
+        if (check.children.count) row[kRowDesc] = item.detail;  // the key it read
+        [rows addObject:row];
+    }
+    return rows;
+}
+
+/// The notification diagnostics page: one row per check, each a tick or cross
+/// opening a page that explains it, then an Export Report row under a summary
+/// footer built from the same results.
+static NSArray<NSDictionary *> *MSGPNotifyDiagnosticSections(void) {
+    NSArray<MSGPNotifyCheck *> *checks = [MSGPNotifyDiagnostics checks];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    for (MSGPNotifyCheck *check in checks) {
+        NSString *icon; UIColor *tint;
+        MSGPNotifyGlyph(check.state, &icon, &tint);
+        [rows addObject:@{
+            kRowType : kTypeCategory,
+            kRowTitle : check.title,
+            kRowDesc : check.value,
+            kRowIcon : icon,
+            kRowIconTint : tint,
+            kRowGlyph : @"info.circle.fill",
+            kRowCategory : @[ MSGPSection(check.detail, MSGPNotifyCheckRows(check)) ],
+        }];
+    }
+    NSString *footer = [NSString stringWithFormat:@"%@\n\n%@",
+                                 [MSGPNotifyDiagnostics summaryOf:checks],
+                                 MSGPL(@"footer.notifyexport")];
+    NSArray<NSDictionary *> *exportRows = @[
+        MSGPActionRow(kActionNotifyExport, MSGPL(@"row.notifyexport.title"),
+                      MSGPL(@"row.notifyexport.desc"), @"square.and.arrow.up", NO) ];
+    return @[ MSGPSection(nil, rows), MSGPSection(footer, exportRows) ];
+}
+
 /// The categories as written: each has a title, summary, menu glyph, and the
 /// grouped sections shown on its own page. Read through MSGPCategories(), which
 /// decides the order they are shown in.
@@ -811,6 +886,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                               MSGPL(@"row.hidenotificationstab.desc"), @"bell"),
             ]),
         ]},
+        @{ kRowTitle : MSGPL(@"cat.notifications.title"), kRowDesc : MSGPL(@"cat.notifications.summary"),
+           kRowIcon : @"bell.badge", kRowCategory : MSGPNotifyDiagnosticSections() },
         @{ kRowTitle : MSGPL(@"cat.media.title"), kRowDesc : MSGPL(@"cat.media.summary"),
            kRowIcon : @"photo.on.rectangle", kRowCategory : @[
             // Quality, sending above receiving.
@@ -977,6 +1054,11 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *row = [self rowsInSection:indexPath.section][indexPath.row];
+    if ([row[kRowType] isEqualToString:kTypeCategory]) {
+        [self.navigationController pushViewController:
+            [[MSGPSettingsDetailController alloc] initWithCategory:row] animated:YES];
+        return;
+    }
     if (![row[kRowType] isEqualToString:kTypeAction]) return;
     // userInteractionEnabled already stops a tap; this is the guard for anything
     // that reaches the delegate another way, such as an accessibility action.
@@ -1009,6 +1091,8 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
         [MSGPUpdateChecker checkManually];
     } else if ([action isEqualToString:kActionLogExport]) {
         [self exportLogs];
+    } else if ([action isEqualToString:kActionNotifyExport]) {
+        [self exportNotifyReport];
     } else if ([action isEqualToString:kActionLogClear]) {
         MSGPLogClear();
         // Rebuild the page so the recorded-line count drops to 0 at once, rather
