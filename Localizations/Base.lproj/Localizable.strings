@@ -5,6 +5,9 @@
 "alert.call.confirm" = "Call";
 "alert.call.message" = "This places a call to %@.";
 "alert.call.video.title" = "Start a video call?";
+"alert.callrec.confirm" = "Turn On";
+"alert.callrec.message" = "Recording captures the other person's voice without telling them. Laws on recording calls vary by place, and using this lawfully is your responsibility.";
+"alert.callrec.title" = "Record Calls?";
 "alert.metaplus.confirm" = "Enable";
 "alert.metaplus.message" = "This unlocks paid features for preview only. If you use a feature that interacts with Meta's servers, your account may be suspended.";
 "alert.metaplus.title" = "Enable Facebook Plus?";
@@ -12,8 +15,14 @@
 "appicon.error.failed" = "Could not change the app icon.";
 "appicon.error.unsupported" = "This device does not support alternate icons.";
 
+"callrec.photos.granted" = "Granted";
+"callrec.photos.request" = "Request";
+"callrec.save.failed" = "Could not save the recording.";
+
 "cat.appearance.summary" = "Alternate app icons";
 "cat.appearance.title" = "Appearance";
+"cat.callrec.summary" = "Record calls and manage the library";
+"cat.callrec.title" = "Call Recording";
 "cat.chrome.summary" = "Hide tabs and the Meta AI button";
 "cat.chrome.title" = "Navigation";
 "cat.general.summary" = "Links, language, cache and more";
@@ -32,6 +41,7 @@
 "common.cancel" = "Cancel";
 "common.ok" = "OK";
 
+"footer.callrec" = "Recording stays off until you turn it on. While a recording runs, an indicator is shown on the call.";
 "footer.metaplus" = "Preview only. Server-side features will not work.";
 
 "info.appVersion" = "Messenger Version";
@@ -62,6 +72,14 @@
 "row.cacheschedule.title" = "Scheduled Cleanup Every";
 "row.callconfirm.desc" = "Show an alert before calling someone";
 "row.callconfirm.title" = "Call Confirmation";
+"row.callrecauto.desc" = "Start recording the moment a call begins";
+"row.callrecauto.title" = "Auto Record";
+"row.callrecenabled.desc" = "Record voice calls, and video calls with video";
+"row.callrecenabled.title" = "Record Calls";
+"row.callrecfloating.desc" = "Show the record button during a call";
+"row.callrecfloating.title" = "Record Button";
+"row.callrecphotos.desc" = "Video calls are saved to a Messenger Plus album in Photos";
+"row.callrecphotos.title" = "Save to Photos";
 "row.checkupdate.desc" = "See if a newer version is available.";
 "row.checkupdate.title" = "Check for Update";
 "row.clearcache.title" = "Clear Cache";

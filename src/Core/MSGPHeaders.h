@@ -67,6 +67,34 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)handleButtonTap;                                          // "v16@0:8"
 @end
 
+/// Voice / video call screen (RTCAndSpark); appear / disappear bracket a call.
+@interface LSRTCCallViewController : UIViewController
+- (void)viewDidAppear:(BOOL)animated;      // "v20@0:8B16"
+- (void)viewDidDisappear:(BOOL)animated;   // "v20@0:8B16"
+@end
+
+/// In-call control row (RTCAndSpark); the record control sits above it.
+@interface LSRTCDrawerControlsSectionView : UIView
+- (void)layoutSubviews;
+- (void)willMoveToWindow:(nullable UIWindow *)newWindow;
+@end
+
+/// Full-screen drawer host (RTCAndSpark); its hit test reaches the overflowing control.
+@interface LSRTCDrawerView : UIView
+- (nullable UIView *)hitTest:(CGPoint)point withEvent:(nullable UIEvent *)event;
+@end
+
+/// Hosts the call's controls (RTCAndSpark); the one call that shows/hides them.
+@interface LSRTCOverlayViewController : UIViewController
+- (void)setOverlayHidden:(BOOL)hidden animated:(BOOL)animated;
+@end
+
+/// Remote video render view (RTCAndSpark); frames arrive via renderFrame:cropType:.
+/// frame is a C++ __RSVideoFrame*, so it is typed void * to keep ARC off it.
+@interface LSVideoRenderIOSurfaceView : UIView
+- (void)renderFrame:(void *)frame cropType:(NSInteger)cropType;
+@end
+
 @interface MSGEphemeralMediaViewController : UIViewController
 - (void)_didCaptureContent;                                       // "v16@0:8"
 - (void)_updateSeenStatusStoreForCurrentMedia;   // the chat open receipt, "v16@0:8"

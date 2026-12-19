@@ -26,8 +26,10 @@
 #import "MSGPAlert.h"
 #import "MSGPSheet.h"
 #import "MSGPToast.h"
+#import "MSGPCallRecordingFiles.h"
 #import "MSGPTrace.h"
 #import <objc/runtime.h>
+#import <Photos/Photos.h>
 
 // The tweak's version is injected from the control file at build time
 // (-DMSGP_VERSION in the Makefile), so it is never hardcoded here.
@@ -69,6 +71,7 @@ static NSString *const kActionWelcome    = @"welcome";
 static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionLogClear   = @"logClear";
+static NSString *const kActionCallRecPhotos = @"callRecPhotos";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -459,6 +462,22 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
         cell.selectionStyle = link.length ? UITableViewCellSelectionStyleDefault
                                           : UITableViewCellSelectionStyleNone;
 
+    } else if ([row[kRowKey] isEqualToString:kActionCallRecPhotos]) {
+        // A pill that reports (and, on tap, asks for) Photos access.
+        BOOL granted = MSGPPhotosAccessGranted();
+        UIButton *pill = [UIButton buttonWithType:UIButtonTypeCustom];
+        pill.userInteractionEnabled = NO;   // the row's own tap drives it
+        NSString *pillTitle = granted ? MSGPL(@"callrec.photos.granted") : MSGPL(@"callrec.photos.request");
+        [pill setTitle:pillTitle forState:UIControlStateNormal];
+        [pill setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        pill.titleLabel.font = MSGPFont(14, UIFontWeightSemibold);
+        pill.backgroundColor = granted ? UIColor.systemGreenColor : MSGPTintColor();
+        pill.layer.cornerRadius = 15.0;
+        pill.layer.cornerCurve = kCACornerCurveContinuous;
+        pill.contentEdgeInsets = UIEdgeInsetsMake(6, 14, 6, 14);
+        [self setAccessory:pill inCell:cell];
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+
     } else {   // action / category: value and/or chevron
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         NSMutableArray<UIView *> *pieces = [NSMutableArray array];
@@ -645,9 +664,12 @@ static NSDictionary *MSGPInfoRow(NSString *title, NSString *value, NSString *ico
     if (link.length) row[kRowLink] = link;
     return row;
 }
-/// The launch switch decides whether the schedule row is frozen.
+/// A switch whose state changes how other rows on its page read, so the page
+/// rebuilds on toggle: the launch switch freezes the schedule row, and the call
+/// recording master switch freezes every row below it.
 static BOOL MSGPRowGatesOtherRows(NSString *key) {
-    return [key isEqualToString:MSGPKeyAutoClearCache];
+    return [key isEqualToString:MSGPKeyAutoClearCache] ||
+           [key isEqualToString:MSGPKeyCallRecEnabled];
 }
 
 /// Maps a stored tab-bar choice to the words for it.
@@ -692,6 +714,44 @@ static NSDictionary *MSGPSection(NSString *footer, NSArray *rows) {
     NSMutableDictionary *s = [@{ kSecRows : rows } mutableCopy];
     if (footer.length) s[kSecFooter] = footer;
     return s;
+}
+
+#pragma mark Call recording
+
+/// Greys out and freezes a row while the master switch is off: the option has no
+/// effect until recording is turned on.
+static NSDictionary *MSGPGatedRow(NSDictionary *row, BOOL enabled) {
+    if (enabled) return row;
+    NSMutableDictionary *gated = [row mutableCopy];
+    gated[kRowDisabled] = @YES;
+    return gated;
+}
+
+
+/// The call recording category, built against the master switch so the rows it
+/// gates read muted while it is off. Video calls save to a Photos album, so there
+/// is no in-tweak library here.
+static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
+    BOOL on = MSGPEnabled(MSGPKeyCallRecEnabled);
+    return @[
+        MSGPSection(MSGPL(@"footer.callrec"), @[
+            MSGPSwitchRowConfirm(MSGPKeyCallRecEnabled, MSGPL(@"row.callrecenabled.title"),
+                                 MSGPL(@"row.callrecenabled.desc"), @"record.circle",
+                                 MSGPL(@"alert.callrec.title"),
+                                 MSGPL(@"alert.callrec.message"),
+                                 MSGPL(@"alert.callrec.confirm")),
+        ]),
+        MSGPSection(nil, @[
+            MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecAuto, MSGPL(@"row.callrecauto.title"),
+                                       MSGPL(@"row.callrecauto.desc"), @"bolt.circle"), on),
+            MSGPGatedRow(MSGPSwitchRow(MSGPKeyCallRecFloatingButton, MSGPL(@"row.callrecfloating.title"),
+                                       MSGPL(@"row.callrecfloating.desc"), @"record.circle"), on),
+        ]),
+        MSGPSection(nil, @[
+            MSGPGatedRow(MSGPActionRow(kActionCallRecPhotos, MSGPL(@"row.callrecphotos.title"),
+                                       MSGPL(@"row.callrecphotos.desc"), @"photo.badge.plus", NO), on),
+        ]),
+    ];
 }
 
 #pragma mark - Category definitions
@@ -783,6 +843,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                               MSGPL(@"row.callconfirm.desc"), @"phone.circle"),
             ]),
         ]},
+        @{ kRowTitle : MSGPL(@"cat.callrec.title"), kRowDesc : MSGPL(@"cat.callrec.summary"),
+           kRowIcon : @"record.circle", kRowCategory : MSGPCallRecordingSections() },
         @{ kRowTitle : MSGPL(@"cat.general.title"), kRowDesc : MSGPL(@"cat.general.summary"),
            kRowIcon : @"setting", kRowCategory : @[
             // One card per concern: how the app behaves, the cache, then the
@@ -867,6 +929,13 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     self.title = _category[kRowTitle];
 }
 
+// Refresh on appear so the Photos-permission pill reflects a grant made in the
+// system Settings app after we sent the user there.
+- (void)viewIsAppearing:(BOOL)animated {
+    [super viewIsAppearing:animated];
+    [self.tableView reloadData];
+}
+
 - (NSArray<NSDictionary *> *)rowsInSection:(NSInteger)section {
     return _sections[section][kSecRows];
 }
@@ -882,6 +951,25 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     MSGPSettingsCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
     [self configureCell:cell withRow:[self rowsInSection:indexPath.section][indexPath.row]];
     return cell;
+}
+
+// Asks for read-write Photos access (needed for the "Messenger Plus" album). If it
+// was already decided and denied, iOS will not prompt again, so open Settings. The
+// pill is refreshed on return via viewIsAppearing.
+- (void)requestPhotosPermission {
+    PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
+    if (status == PHAuthorizationStatusNotDetermined) {
+        [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite
+                                                   handler:^(__unused PHAuthorizationStatus granted) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
+        }];
+        return;
+    }
+    if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) return;
+    NSURL *settings = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+    if (settings && [UIApplication.sharedApplication canOpenURL:settings]) {
+        [UIApplication.sharedApplication openURL:settings options:@{} completionHandler:nil];
+    }
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -900,6 +988,8 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     if ([action isEqualToString:kActionAppIcon]) {
         [self.navigationController pushViewController:[[MSGPAppIconController alloc] init]
                                              animated:YES];
+    } else if ([action isEqualToString:kActionCallRecPhotos]) {
+        [self requestPhotosPermission];
     } else if ([action isEqualToString:kActionLanguage]) {
         [self.navigationController pushViewController:[[MSGPLanguageController alloc] init]
                                              animated:YES];
