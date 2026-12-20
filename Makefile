@@ -48,6 +48,9 @@ MessengerPlus_FILES = \
 	src/Features/CallRecording/MSGPCallRecordControl.m \
 	src/Features/CallRecording/MSGPCallRecordingHooks.xm \
 	src/Features/Inbox/MSGPInboxHooks.xm \
+	src/Features/Messages/MSGPMessageMemory.m \
+	src/Features/Messages/MSGPEditHistoryController.m \
+	src/Features/Messages/MSGPMessageHooks.xm \
 	src/Features/Notifications/MSGPNotifyDiagnostics.mm \
 	src/Features/Privacy/MSGPReadReceiptHooks.xm \
 	src/Features/Privacy/MSGPScreenshotHooks.xm \
@@ -89,6 +92,7 @@ MSGP_INCLUDE_DIRS = \
 	src/Features/Media \
 	src/Features/FacebookPlus \
 	src/Features/Inbox \
+	src/Features/Messages \
 	src/Features/Notifications \
 	src/Features/Onboarding \
 	src/Features/Privacy \

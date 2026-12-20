@@ -21,6 +21,7 @@ extern void MSGPInitReadReceiptHooks(void);
 extern void MSGPInitScreenshotHooks(void);
 extern void MSGPInitLinkHooks(void);
 extern void MSGPInitNotificationHooks(void);
+extern void MSGPInitMessagesHooks(void);
 
 /// Safe to call repeatedly: every group latches itself with MSGP_ONCE.
 static void MSGPInstallHooks(void) {
@@ -38,6 +39,7 @@ static void MSGPInstallHooks(void) {
     MSGPInitScreenshotHooks();
     MSGPInitLinkHooks();
     MSGPInitNotificationHooks();
+    MSGPInitMessagesHooks();
 }
 
 // What the tweak itself costs at launch, so a slow start can be attributed

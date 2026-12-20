@@ -41,6 +41,9 @@ NSString *const MSGPKeyCallConfirmation = @"callConfirmation";
 NSString *const MSGPKeyCallRecEnabled = @"callRecEnabled";
 NSString *const MSGPKeyCallRecAuto = @"callRecAuto";
 NSString *const MSGPKeyCallRecFloatingButton = @"callRecFloatingButton";
+NSString *const MSGPKeyHistoryEnabled = @"historyEnabled";
+NSString *const MSGPKeyHistoryKeepEdits = @"historyKeepEdits";
+
 NSString *const MSGPKeyReadChatsAnonymously = @"readChatsAnonymously";
 NSString *const MSGPKeyNoScreenshotDetection = @"noScreenshotDetection";
 NSString *const MSGPKeyAllowScreenCapture = @"allowScreenCapture";

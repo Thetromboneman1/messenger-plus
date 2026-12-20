@@ -53,6 +53,11 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         MSGPKeyCallRecEnabled : @NO,
         MSGPKeyCallRecAuto : @NO,
         MSGPKeyCallRecFloatingButton : @YES,
+        // Keeping edited messages' earlier versions visible reveals what other
+        // people tried to take back, so the feature and each part of it is the
+        // user's to turn on.
+        MSGPKeyHistoryEnabled : @NO,
+        MSGPKeyHistoryKeepEdits : @NO,
         // Withholding a read receipt changes what other people are told, so it
         // is the user's call to make rather than a default.
         MSGPKeyReadChatsAnonymously : @NO,
