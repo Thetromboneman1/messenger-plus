@@ -82,6 +82,10 @@ extern NSString *const MSGPKeyCallRecEnabled;        // Master switch for record
 extern NSString *const MSGPKeyCallRecAuto;           // Start recording the moment a call begins
 extern NSString *const MSGPKeyCallRecFloatingButton; // Show the floating record button during a call
 
+#pragma mark Message history
+extern NSString *const MSGPKeyHistoryEnabled;       // Master: watch messages for edits
+extern NSString *const MSGPKeyHistoryKeepEdits;     // Show a message's edit history on a tap
+
 #pragma mark Privacy
 extern NSString *const MSGPKeyReadChatsAnonymously;  // Open a chat without sending a read receipt
 extern NSString *const MSGPKeyNoScreenshotDetection; // Never report a screenshot

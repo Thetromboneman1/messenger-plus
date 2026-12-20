@@ -27,6 +27,7 @@
 #import "MSGPSheet.h"
 #import "MSGPToast.h"
 #import "MSGPCallRecordingFiles.h"
+#import "MSGPMessageMemory.h"
 #import "MSGPNotifyDiagnostics.h"
 #import "MSGPTrace.h"
 #import <objc/runtime.h>
@@ -76,6 +77,8 @@ static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionLogClear   = @"logClear";
 static NSString *const kActionCallRecPhotos = @"callRecPhotos";
 static NSString *const kActionNotifyExport  = @"notifyExport";
+static NSString *const kActionHistoryExport = @"historyExport";
+static NSString *const kActionHistoryImport = @"historyImport";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -607,6 +610,42 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
     [self presentViewController:share animated:YES completion:nil];
 }
 
+- (void)exportHistory {
+    NSURL *file = [MSGPMessageMemory.shared exportFileURL];
+    if (!file) {
+        [MSGPToastManager.shared showMessage:MSGPL(@"toast.historyEmpty") success:NO];
+        return;
+    }
+    UIActivityViewController *share =
+        [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.view;
+    share.popoverPresentationController.sourceRect =
+        CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+// Import mode hands back a copy in our own temporary directory, so the merge reads
+// it without security-scoped juggling. A bundle from another account is refused.
+- (void)importHistory {
+    UIDocumentPickerViewController *picker =
+        [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"com.apple.property-list", @"public.data"]
+                                                               inMode:UIDocumentPickerModeImport];
+    picker.delegate = (id)self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller
+    didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    NSString *err = nil;
+    BOOL ok = [MSGPMessageMemory.shared importFromPath:url.path error:&err];
+    NSString *msg = ok ? MSGPL(@"toast.historyImported")
+                 : [err isEqualToString:@"account-mismatch"] ? MSGPL(@"toast.historyImportMismatch")
+                 : MSGPL(@"toast.historyImportFailed");
+    [MSGPToastManager.shared showMessage:msg success:ok];
+}
+
 // Write the notification diagnostics to a JSON file and hand it to the share
 // sheet, so a bug report can carry the readings rather than a description.
 - (void)exportNotifyReport {
@@ -691,7 +730,8 @@ static NSDictionary *MSGPInfoRow(NSString *title, NSString *value, NSString *ico
 /// recording master switch freezes every row below it.
 static BOOL MSGPRowGatesOtherRows(NSString *key) {
     return [key isEqualToString:MSGPKeyAutoClearCache] ||
-           [key isEqualToString:MSGPKeyCallRecEnabled];
+           [key isEqualToString:MSGPKeyCallRecEnabled] ||
+           [key isEqualToString:MSGPKeyHistoryEnabled];
 }
 
 /// Maps a stored tab-bar choice to the words for it.
@@ -772,6 +812,33 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
         MSGPSection(nil, @[
             MSGPGatedRow(MSGPActionRow(kActionCallRecPhotos, MSGPL(@"row.callrecphotos.title"),
                                        MSGPL(@"row.callrecphotos.desc"), @"photo.badge.plus", NO), on),
+        ]),
+    ];
+}
+
+#pragma mark Message history
+
+/// The message history category: a master switch that turns archiving on, then
+/// the rows it gates for what to keep and the archive viewer, export and clear.
+static NSArray<NSDictionary *> *MSGPMessageHistorySections(void) {
+    BOOL on = MSGPEnabled(MSGPKeyHistoryEnabled);
+    return @[
+        MSGPSection(MSGPL(@"footer.history"), @[
+            MSGPSwitchRowConfirm(MSGPKeyHistoryEnabled, MSGPL(@"row.historyenabled.title"),
+                                 MSGPL(@"row.historyenabled.desc"), @"clock.arrow.circlepath",
+                                 MSGPL(@"alert.history.title"),
+                                 MSGPL(@"alert.history.message"),
+                                 MSGPL(@"alert.history.confirm")),
+        ]),
+        MSGPSection(nil, @[
+            MSGPGatedRow(MSGPSwitchRow(MSGPKeyHistoryKeepEdits, MSGPL(@"row.historykeepedits.title"),
+                                       MSGPL(@"row.historykeepedits.desc"), @"pencil"), on),
+        ]),
+        MSGPSection(MSGPL(@"footer.historyportable"), @[
+            MSGPGatedRow(MSGPActionRow(kActionHistoryExport, MSGPL(@"row.historyexport.title"),
+                                       MSGPL(@"row.historyexport.desc"), @"square.and.arrow.up", NO), on),
+            MSGPGatedRow(MSGPActionRow(kActionHistoryImport, MSGPL(@"row.historyimport.title"),
+                                       MSGPL(@"row.historyimport.desc"), @"square.and.arrow.down", NO), on),
         ]),
     ];
 }
@@ -924,6 +991,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
         ]},
         @{ kRowTitle : MSGPL(@"cat.callrec.title"), kRowDesc : MSGPL(@"cat.callrec.summary"),
            kRowIcon : @"record.circle", kRowCategory : MSGPCallRecordingSections() },
+        @{ kRowTitle : MSGPL(@"cat.history.title"), kRowDesc : MSGPL(@"cat.history.summary"),
+           kRowIcon : @"clock.arrow.circlepath", kRowCategory : MSGPMessageHistorySections() },
         @{ kRowTitle : MSGPL(@"cat.general.title"), kRowDesc : MSGPL(@"cat.general.summary"),
            kRowIcon : @"setting", kRowCategory : @[
             // One card per concern: how the app behaves, the cache, then the
@@ -986,7 +1055,7 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
 
 #pragma mark - Category detail page
 
-@interface MSGPSettingsDetailController : MSGPTableController
+@interface MSGPSettingsDetailController : MSGPTableController <UIDocumentPickerDelegate>
 - (instancetype)initWithCategory:(NSDictionary *)category;
 @end
 
@@ -1093,6 +1162,10 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
         [self exportLogs];
     } else if ([action isEqualToString:kActionNotifyExport]) {
         [self exportNotifyReport];
+    } else if ([action isEqualToString:kActionHistoryExport]) {
+        [self exportHistory];
+    } else if ([action isEqualToString:kActionHistoryImport]) {
+        [self importHistory];
     } else if ([action isEqualToString:kActionLogClear]) {
         MSGPLogClear();
         // Rebuild the page so the recorded-line count drops to 0 at once, rather

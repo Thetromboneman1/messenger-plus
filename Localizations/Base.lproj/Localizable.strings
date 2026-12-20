@@ -8,6 +8,9 @@
 "alert.callrec.confirm" = "Turn On";
 "alert.callrec.message" = "Recording captures the other person's voice without telling them. Laws on recording calls vary by place, and using this lawfully is your responsibility.";
 "alert.callrec.title" = "Record Calls?";
+"alert.history.confirm" = "Turn On";
+"alert.history.message" = "This reveals earlier versions of messages other people edited, while the app is open. Using it is your responsibility.";
+"alert.history.title" = "Turn On Edit History?";
 "alert.metaplus.confirm" = "Enable";
 "alert.metaplus.message" = "This unlocks paid features for preview only. If you use a feature that interacts with Meta's servers, your account may be suspended.";
 "alert.metaplus.title" = "Enable Facebook Plus?";
@@ -27,6 +30,8 @@
 "cat.chrome.title" = "Navigation";
 "cat.general.summary" = "Links, language, cache and more";
 "cat.general.title" = "General";
+"cat.history.summary" = "See earlier versions of edited messages";
+"cat.history.title" = "Edit History";
 "cat.logs.summary" = "Diagnostic log";
 "cat.logs.title" = "Logs";
 "cat.media.summary" = "HD uploads and view-once media";
@@ -44,8 +49,16 @@
 "common.ok" = "OK";
 
 "footer.callrec" = "Recording stays off until you turn it on. While a recording runs, an indicator is shown on the call.";
+"footer.history" = "Stays off until you turn it on. A message's edit history is kept per account on this device.";
+"footer.historyportable" = "History is kept per account on this device. Export shares this account's history; import only accepts a file from the same account.";
 "footer.metaplus" = "Preview only. Server-side features will not work.";
 "footer.notifyexport" = "Writes everything above to a JSON file, entitlement keys and all, so a bug report can carry the readings rather than a description of them.";
+
+"history.edits.count" = "Versions: %ld";
+"history.edits.current" = "Now";
+"history.edits.original" = "Original";
+"history.edits.title" = "Edit history";
+"history.edits.version" = "Version %ld";
 
 "info.appVersion" = "Messenger Version";
 "info.developer" = "Developer Name";
@@ -169,6 +182,14 @@
 "row.hidepymk.title" = "Hide People You May Know";
 "row.hidereplybar.desc" = "Remove the reply bar from the Stories viewer";
 "row.hidereplybar.title" = "Hide Reply Bar";
+"row.historyenabled.desc" = "Watch messages for edits";
+"row.historyenabled.title" = "Edit History";
+"row.historyexport.desc" = "Share this account's saved history";
+"row.historyexport.title" = "Export History";
+"row.historyimport.desc" = "Merge a saved history from the same account";
+"row.historyimport.title" = "Import History";
+"row.historykeepedits.desc" = "Mark an edited message and show its earlier versions on a tap";
+"row.historykeepedits.title" = "Show Edit History";
 "row.language.title" = "Language";
 "row.linksinsafari.desc" = "Open external links in Safari instead of the in-app browser";
 "row.linksinsafari.title" = "Open Links in Safari";
@@ -217,6 +238,10 @@
 "story.markseen.title" = "Mark as Seen";
 
 "toast.cacheCleared" = "Freed %@";
+"toast.historyEmpty" = "Nothing saved yet.";
+"toast.historyImportFailed" = "Could not import that file.";
+"toast.historyImportMismatch" = "That file belongs to a different account.";
+"toast.historyImported" = "History imported.";
 "toast.logCleared" = "Logs cleared.";
 "toast.logEmpty" = "No logs recorded yet.";
 "toast.markSeenFailed" = "Could not mark this story as seen";
