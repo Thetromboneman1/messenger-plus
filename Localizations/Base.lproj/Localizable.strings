@@ -54,11 +54,8 @@
 "footer.metaplus" = "Preview only. Server-side features will not work.";
 "footer.notifyexport" = "Writes everything above to a JSON file, entitlement keys and all, so a bug report can carry the readings rather than a description of them.";
 
-"history.edits.count" = "Versions: %ld";
-"history.edits.current" = "Now";
 "history.edits.original" = "Original";
-"history.edits.title" = "Edit history";
-"history.edits.version" = "Version %ld";
+"history.edits.title" = "Edit History";
 
 "info.appVersion" = "Messenger Version";
 "info.developer" = "Developer Name";
