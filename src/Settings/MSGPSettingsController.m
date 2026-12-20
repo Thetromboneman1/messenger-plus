@@ -813,6 +813,12 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
             MSGPGatedRow(MSGPActionRow(kActionCallRecPhotos, MSGPL(@"row.callrecphotos.title"),
                                        MSGPL(@"row.callrecphotos.desc"), @"photo.badge.plus", NO), on),
         ]),
+        // A guard on this device, independent of recording: it asks before a call
+        // is placed, and tells nobody anything.
+        MSGPSection(nil, @[
+            MSGPSwitchRow(MSGPKeyCallConfirmation, MSGPL(@"row.callconfirm.title"),
+                          MSGPL(@"row.callconfirm.desc"), @"phone.circle"),
+        ]),
     ];
 }
 
@@ -898,6 +904,54 @@ static NSArray<NSDictionary *> *MSGPNotifyDiagnosticSections(void) {
     return @[ MSGPSection(nil, rows), MSGPSection(footer, exportRows) ];
 }
 
+// A row that pushes its own page: the same shape a top-level category has, so the
+// detail controller opens it the same way. Used to nest a feature under Privacy.
+static NSDictionary *MSGPNavRow(NSString *title, NSString *desc, NSString *icon,
+                                NSArray<NSDictionary *> *sections) {
+    return @{ kRowType : kTypeCategory, kRowTitle : title, kRowDesc : desc ?: @"",
+              kRowIcon : icon, kRowCategory : sections };
+}
+
+static NSArray<NSDictionary *> *MSGPStoriesSections(void) {
+    return @[
+        MSGPSection(nil, @[
+            MSGPSwitchRow(MSGPKeyWatchStoriesAnonymously, MSGPL(@"row.watchstories.title"),
+                          MSGPL(@"row.watchstories.desc"), @"eyeglasses"),
+        ]),
+        MSGPSection(nil, @[
+            MSGPSwitchRow(MSGPKeyHideReplyBar, MSGPL(@"row.hidereplybar.title"),
+                          MSGPL(@"row.hidereplybar.desc"), @"text.bubble"),
+            MSGPSwitchRow(MSGPKeyNoAutoAdvance, MSGPL(@"row.noautoadvance.title"),
+                          MSGPL(@"row.noautoadvance.desc"), @"forward.end"),
+            MSGPSwitchRow(MSGPKeyLoopStories, MSGPL(@"row.loopstories.title"),
+                          MSGPL(@"row.loopstories.desc"), @"repeat.circle"),
+        ]),
+    ];
+}
+
+// Privacy is the hub: its own on-this-device options, then the capture and
+// monitoring features (stories, edit history, call recording) nested under it.
+static NSArray<NSDictionary *> *MSGPPrivacySections(void) {
+    return @[
+        MSGPSection(nil, @[
+            MSGPSwitchRow(MSGPKeyReadChatsAnonymously, MSGPL(@"row.readchats.title"),
+                          MSGPL(@"row.readchats.desc"), @"eye.slash"),
+            MSGPSwitchRow(MSGPKeyNoScreenshotDetection, MSGPL(@"row.noscreenshot.title"),
+                          MSGPL(@"row.noscreenshot.desc"), @"camera.viewfinder"),
+            MSGPSwitchRow(MSGPKeyAllowScreenCapture, MSGPL(@"row.allowcapture.title"),
+                          MSGPL(@"row.allowcapture.desc"), @"camera.on.rectangle"),
+        ]),
+        MSGPSection(nil, @[
+            MSGPNavRow(MSGPL(@"cat.stories.title"), MSGPL(@"cat.stories.summary"),
+                       @"eye", MSGPStoriesSections()),
+            MSGPNavRow(MSGPL(@"cat.history.title"), MSGPL(@"cat.history.summary"),
+                       @"clock.arrow.circlepath", MSGPMessageHistorySections()),
+            MSGPNavRow(MSGPL(@"cat.callrec.title"), MSGPL(@"cat.callrec.summary"),
+                       @"record.circle", MSGPCallRecordingSections()),
+        ]),
+    ];
+}
+
 /// The categories as written: each has a title, summary, menu glyph, and the
 /// grouped sections shown on its own page. Read through MSGPCategories(), which
 /// decides the order they are shown in.
@@ -909,31 +963,6 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                 MSGPActionRow(kActionAppIcon, MSGPL(@"row.appicon.title"),
                               MSGPL(@"row.appicon.desc"), @"app.badge", NO),
                 MSGPTabBarStyleRow(),
-            ]),
-        ]},
-        @{ kRowTitle : MSGPL(@"cat.subscriber.title"), kRowDesc : MSGPL(@"cat.subscriber.summary"),
-           kRowIcon : @"crown.fill", kRowCategory : @[
-            MSGPSection(MSGPL(@"footer.metaplus"), @[
-                MSGPSwitchRowConfirm(MSGPKeyMetaPlus, MSGPL(@"row.metaplus.title"),
-                                     MSGPL(@"row.metaplus.desc"), @"crown.fill",
-                                     MSGPL(@"alert.metaplus.title"),
-                                     MSGPL(@"alert.metaplus.message"),
-                                     MSGPL(@"alert.metaplus.confirm")),
-            ]),
-        ]},
-        @{ kRowTitle : MSGPL(@"cat.stories.title"), kRowDesc : MSGPL(@"cat.stories.summary"),
-           kRowIcon : @"eye", kRowCategory : @[
-            MSGPSection(nil, @[
-                MSGPSwitchRow(MSGPKeyWatchStoriesAnonymously, MSGPL(@"row.watchstories.title"),
-                              MSGPL(@"row.watchstories.desc"), @"eyeglasses"),
-            ]),
-            MSGPSection(nil, @[
-                MSGPSwitchRow(MSGPKeyHideReplyBar, MSGPL(@"row.hidereplybar.title"),
-                              MSGPL(@"row.hidereplybar.desc"), @"text.bubble"),
-                MSGPSwitchRow(MSGPKeyNoAutoAdvance, MSGPL(@"row.noautoadvance.title"),
-                              MSGPL(@"row.noautoadvance.desc"), @"forward.end"),
-                MSGPSwitchRow(MSGPKeyLoopStories, MSGPL(@"row.loopstories.title"),
-                              MSGPL(@"row.loopstories.desc"), @"repeat.circle"),
             ]),
         ]},
         @{ kRowTitle : MSGPL(@"cat.chrome.title"), kRowDesc : MSGPL(@"cat.chrome.summary"),
@@ -953,8 +982,6 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                               MSGPL(@"row.hidenotificationstab.desc"), @"bell"),
             ]),
         ]},
-        @{ kRowTitle : MSGPL(@"cat.notifications.title"), kRowDesc : MSGPL(@"cat.notifications.summary"),
-           kRowIcon : @"bell.badge", kRowCategory : MSGPNotifyDiagnosticSections() },
         @{ kRowTitle : MSGPL(@"cat.media.title"), kRowDesc : MSGPL(@"cat.media.summary"),
            kRowIcon : @"photo.on.rectangle", kRowCategory : @[
             // Quality, sending above receiving.
@@ -973,43 +1000,23 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
             ]),
         ]},
         @{ kRowTitle : MSGPL(@"cat.privacy.title"), kRowDesc : MSGPL(@"cat.privacy.summary"),
-           kRowIcon : @"incognito", kRowCategory : @[
-            // What the other side is told.
-            MSGPSection(nil, @[
-                MSGPSwitchRow(MSGPKeyReadChatsAnonymously, MSGPL(@"row.readchats.title"),
-                              MSGPL(@"row.readchats.desc"), @"eye.slash"),
-                MSGPSwitchRow(MSGPKeyNoScreenshotDetection, MSGPL(@"row.noscreenshot.title"),
-                              MSGPL(@"row.noscreenshot.desc"), @"camera.viewfinder"),
-                MSGPSwitchRow(MSGPKeyAllowScreenCapture, MSGPL(@"row.allowcapture.title"),
-                              MSGPL(@"row.allowcapture.desc"), @"camera.on.rectangle"),
-            ]),
-            // A guard on this device, which tells nobody anything.
-            MSGPSection(nil, @[
-                MSGPSwitchRow(MSGPKeyCallConfirmation, MSGPL(@"row.callconfirm.title"),
-                              MSGPL(@"row.callconfirm.desc"), @"phone.circle"),
-            ]),
-        ]},
-        @{ kRowTitle : MSGPL(@"cat.callrec.title"), kRowDesc : MSGPL(@"cat.callrec.summary"),
-           kRowIcon : @"record.circle", kRowCategory : MSGPCallRecordingSections() },
-        @{ kRowTitle : MSGPL(@"cat.history.title"), kRowDesc : MSGPL(@"cat.history.summary"),
-           kRowIcon : @"clock.arrow.circlepath", kRowCategory : MSGPMessageHistorySections() },
+           kRowIcon : @"incognito", kRowCategory : MSGPPrivacySections() },
+        @{ kRowTitle : MSGPL(@"cat.notifications.title"), kRowDesc : MSGPL(@"cat.notifications.summary"),
+           kRowIcon : @"bell.badge", kRowCategory : MSGPNotifyDiagnosticSections() },
         @{ kRowTitle : MSGPL(@"cat.general.title"), kRowDesc : MSGPL(@"cat.general.summary"),
            kRowIcon : @"setting", kRowCategory : @[
-            // One card per concern: how the app behaves, the cache, then the
-            // two that act on the tweak itself.
+            // Everything the app does day to day in one card: behaviour, cache,
+            // updates; the two that act on the tweak itself kept apart, since one
+            // of them resets everything.
             MSGPSection(nil, @[
                 MSGPSwitchRow(MSGPKeyLinksInSafari, MSGPL(@"row.linksinsafari.title"),
                               MSGPL(@"row.linksinsafari.desc"), @"safari.fill"),
                 MSGPActionRow(kActionLanguage, MSGPL(@"row.language.title"), nil, @"globe", NO),
-            ]),
-            MSGPSection(nil, @[
                 MSGPSwitchRow(MSGPKeyAutoClearCache, MSGPL(@"row.autoclear.title"), nil,
                               @"arrow.triangle.2.circlepath"),
                 MSGPCacheScheduleRow(),
                 MSGPActionRow(kActionClearCache, MSGPL(@"row.clearcache.title"), nil,
                               @"trash.fill", NO),
-            ]),
-            MSGPSection(nil, @[
                 MSGPSwitchRow(MSGPKeyNotifyUpdates, MSGPL(@"row.notifyupdates.title"),
                               MSGPL(@"row.notifyupdates.desc"), @"bell.badge"),
                 MSGPActionRow(kActionCheckUpdate, MSGPL(@"row.checkupdate.title"),
@@ -1022,6 +1029,16 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                               @"arrow.counterclockwise", YES),
             ]),
         ]},
+        @{ kRowTitle : MSGPL(@"cat.subscriber.title"), kRowDesc : MSGPL(@"cat.subscriber.summary"),
+           kRowIcon : @"crown.fill", kRowCategory : @[
+            MSGPSection(MSGPL(@"footer.metaplus"), @[
+                MSGPSwitchRowConfirm(MSGPKeyMetaPlus, MSGPL(@"row.metaplus.title"),
+                                     MSGPL(@"row.metaplus.desc"), @"crown.fill",
+                                     MSGPL(@"alert.metaplus.title"),
+                                     MSGPL(@"alert.metaplus.message"),
+                                     MSGPL(@"alert.metaplus.confirm")),
+            ]),
+        ]},
         @{ kRowTitle : MSGPL(@"cat.logs.title"), kRowDesc : MSGPL(@"cat.logs.summary"),
            kRowIcon : @"ladybug.fill", kRowCategory : @[
             MSGPSection(nil, @[
@@ -1030,8 +1047,6 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                             @"doc.text", nil),
                 MSGPSwitchRow(MSGPKeyLogsKeep, MSGPL(@"row.logskeep.title"),
                               MSGPL(@"row.logskeep.desc"), @"tray.and.arrow.down.fill"),
-            ]),
-            MSGPSection(nil, @[
                 MSGPActionRow(kActionLogExport, MSGPL(@"row.logexport.title"),
                               MSGPL(@"row.logexport.desc"), @"square.and.arrow.up", NO),
                 MSGPActionRow(kActionLogClear, MSGPL(@"row.logclear.title"),
@@ -1041,16 +1056,11 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
     ];
 }
 
-/// The categories in the order the menu shows them: alphabetical by the title
-/// the user is actually reading. -localizedStandardCompare: treats case, accents
-/// and digits the way the current language expects, so the order is decided after
-/// the strings are resolved. Nothing depends on the position: a pushed page is
-/// matched back to its category by glyph, never by index.
+/// The categories in the order the catalog lists them: grouped by hand so related
+/// features sit together, rather than alphabetically. Nothing depends on the
+/// position: a pushed page is matched back to its category by glyph, never index.
 static NSArray<NSDictionary *> *MSGPCategories(void) {
-    return [MSGPCategoryCatalog() sortedArrayUsingComparator:
-        ^NSComparisonResult(NSDictionary *first, NSDictionary *second) {
-        return [(NSString *)first[kRowTitle] localizedStandardCompare:second[kRowTitle]];
-    }];
+    return MSGPCategoryCatalog();
 }
 
 #pragma mark - Category detail page
@@ -1260,6 +1270,14 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
 
 #pragma mark - Top-level menu
 
+// A row matches the search when its title or description contains the query.
+static BOOL MSGPRowMatchesQuery(NSDictionary *row, NSString *query, NSStringCompareOptions options) {
+    NSString *title = row[kRowTitle];
+    NSString *desc = row[kRowDesc];
+    return (title.length && [title rangeOfString:query options:options].location != NSNotFound) ||
+           (desc.length && [desc rangeOfString:query options:options].location != NSNotFound);
+}
+
 @interface MSGPSettingsMenuController : MSGPTableController
 @end
 
@@ -1342,16 +1360,23 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
         }
         for (NSDictionary *section in category[kRowCategory]) {
             for (NSDictionary *row in section[kSecRows]) {
-                NSString *title = row[kRowTitle];
-                NSString *desc = row[kRowDesc];
-                BOOL hit = (title.length &&
-                            [title rangeOfString:_query options:options].location != NSNotFound) ||
-                           (desc.length &&
-                            [desc rangeOfString:_query options:options].location != NSNotFound);
-                if (!hit) continue;
-                NSMutableDictionary *result = [row mutableCopy];
-                result[kRowOwner] = category;
-                [results addObject:result];
+                if (MSGPRowMatchesQuery(row, _query, options)) {
+                    NSMutableDictionary *result = [row mutableCopy];
+                    result[kRowOwner] = category;
+                    [results addObject:result];
+                }
+                // A nested feature keeps its own toggles one level deeper, so search
+                // those too and route a hit back to the nested page.
+                if ([row[kRowType] isEqualToString:kTypeCategory] && row[kRowCategory]) {
+                    for (NSDictionary *sub in row[kRowCategory]) {
+                        for (NSDictionary *subrow in sub[kSecRows]) {
+                            if (!MSGPRowMatchesQuery(subrow, _query, options)) continue;
+                            NSMutableDictionary *result = [subrow mutableCopy];
+                            result[kRowOwner] = row;
+                            [results addObject:result];
+                        }
+                    }
+                }
             }
         }
     }
