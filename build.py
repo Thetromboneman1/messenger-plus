@@ -108,22 +108,42 @@ class Log:
 
 class Inspector:
     # The on-device inspector a --debug build carries, so a phone that cannot be
-    # reached over SSH can still be read live. Its own releases are the source of
-    # truth: the copy in test/ is used only when it is the one the latest release
-    # names, so a build never quietly ships a stale inspector. Losing the network
-    # costs freshness, then the inspector, never the build.
+    # reached over SSH can still be read live. The newer of the two wins: whatever
+    # sits in test/ against whatever the latest release names, and the superseded
+    # copies are pruned so a build never ships a version nobody meant.
     LATEST = "https://api.github.com/repos/shajon-dev/FLEXing-MCP/releases/latest"
 
     def __init__(self, paths):
         self.dir = paths.ipa_in.parent
 
-    # Only the offline fallback, so the ordering is by name.
-    # shortcut: v1.5.9 sorts above v1.5.10, upgrade when a tenth patch ships.
+    # Every run of digits in the name, compared as numbers, so v1.5.10 counts as
+    # newer than v1.5.9, which sorting the names as text gets backwards.
+    @staticmethod
+    def _version(deb):
+        name = deb.name if isinstance(deb, Path) else str(deb)
+        return tuple(int(run) for run in re.findall(r"\d+", name)) or (0,)
+
     def _newest_local(self):
-        debs = sorted(self.dir.glob("FLEXing-MCP*.deb"))
+        debs = list(self.dir.glob("FLEXing-MCP*.deb"))
         rootless = [deb for deb in debs if deb.name.endswith("-rootless.deb")]
         chosen = rootless or debs
-        return chosen[-1] if chosen else None
+        return max(chosen, key=self._version) if chosen else None
+
+    # Leave only the inspector this build chose: the rest are downloadable again
+    # from the releases, and a drawer of near-identical copies is how a build ends
+    # up injecting a version nobody meant. Keyed on the chosen file, so pruning can
+    # never delete the one the next build will look for.
+    def _prune(self, keep):
+        if not keep:
+            return
+        for deb in sorted(self.dir.glob("FLEXing-MCP*.deb")):
+            if deb == keep:
+                continue
+            try:
+                deb.unlink()
+                Log.info("Removed the superseded inspector: " + deb.name)
+            except OSError as error:
+                Log.warn("Could not remove " + deb.name + " (" + str(error) + ")")
 
     # Anonymous GitHub API calls are capped at sixty an hour for the whole
     # machine, which a day of builds and issue work exhausts. gh is already a
@@ -170,13 +190,22 @@ class Inspector:
 
     def deb(self):
         # FLEX_DEB=<path to a .deb> pins one, and is the only way to use a build
-        # from outside test/.
+        # from outside test/; a pinned path leaves test/ untouched.
         override = os.environ.get("FLEX_DEB")
         if override:
             if not Path(override).is_file():
                 raise SystemExit("error: FLEX_DEB=" + override + " is not a file.")
             return Path(override)
+        chosen = self._choose()
+        self._prune(chosen)
+        return chosen
 
+    # The newer of the two wins: whatever sits in test/ against whatever the
+    # latest release names. The inspector is developed alongside this tweak, so a
+    # local build is often ahead of any release and must not be passed over;
+    # equally, once a release overtakes it, that is the one to fetch. Losing the
+    # network costs freshness, then the inspector, never the build.
+    def _choose(self):
         local = self._newest_local()
 
         try:
@@ -190,12 +219,17 @@ class Inspector:
                      "); building without it.")
             return None
 
+        # Equal versions keep the local copy: a release and a local build of the
+        # same version are the same source, so there is nothing to fetch.
+        if local and self._version(local) >= self._version(name):
+            return local
+
         target = self.dir / name
         if target.is_file():
             return target
 
         if local:
-            Log.info(local.name + " is not the current release.")
+            Log.info(local.name + " is behind the current release.")
 
         try:
             Log.info("Fetching the inspector: " + name)
