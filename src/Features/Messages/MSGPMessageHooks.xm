@@ -35,7 +35,6 @@
 @end
 
 static char kMSGPVersionsKey;
-static char kMSGPTargetKey;
 static const NSInteger kMSGPMarkTag = 0x6567910;
 
 #pragma mark - Value helpers
@@ -120,6 +119,21 @@ static UIView *MSGPMarkHost(UIView *view) {
     return widest;
 }
 
+// The component view we are handed reserves the full available bubble width, so
+// its trailing edge sits far from the visible, content-sized bubble. The real
+// bubble is this named subview; anchoring to it keeps the mark against the bubble.
+static UIView *MSGPFindBubble(UIView *root) {
+    for (UIView *sub in root.subviews) {
+        if ([NSStringFromClass(sub.class) isEqualToString:@"MSGMessageBubbleView"]) return sub;
+        UIView *found = MSGPFindBubble(sub);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static const CGFloat kMSGPMarkSize = 24;
+static const CGFloat kMSGPMarkGap = 8;
+
 static void MSGPApplyMark(UIView *view, id viewModel) {
     if (![view isKindOfClass:UIView.class]) return;
     NSString *otid = [viewModel respondsToSelector:@selector(offlineThreadingId)]
@@ -129,33 +143,36 @@ static void MSGPApplyMark(UIView *view, id viewModel) {
     BOOL edited = versions.count > 1;
 
     UIView *host = MSGPMarkHost(view);
+    UIView *bubble = MSGPFindBubble(host);
     UIButton *mark = (UIButton *)[host viewWithTag:kMSGPMarkTag];
-    if (!edited) { [mark removeFromSuperview]; return; }
-    // Rebuild if the cell was reused for a different bubble (stale anchor).
-    if (mark && objc_getAssociatedObject(mark, &kMSGPTargetKey) != view) { [mark removeFromSuperview]; mark = nil; }
+    if (!edited || !bubble) { [mark removeFromSuperview]; return; }
     if (!mark) {
         UIImageSymbolConfiguration *cfg =
             [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
         mark = [UIButton buttonWithType:UIButtonTypeSystem];
         mark.tag = kMSGPMarkTag;
         mark.tintColor = UIColor.secondaryLabelColor;
-        mark.translatesAutoresizingMaskIntoConstraints = NO;
         [mark setImage:[UIImage systemImageNamed:@"clock.arrow.circlepath" withConfiguration:cfg]
               forState:UIControlStateNormal];
         [mark addTarget:MSGPMarkerTarget.shared action:@selector(editTapped:)
          forControlEvents:UIControlEventTouchUpInside];
-        objc_setAssociatedObject(mark, &kMSGPTargetKey, view, OBJC_ASSOCIATION_ASSIGN);
         [host addSubview:mark];
-        [NSLayoutConstraint activateConstraints:@[
-            [mark.widthAnchor constraintEqualToConstant:24],
-            [mark.heightAnchor constraintEqualToConstant:24],
-            [mark.leadingAnchor constraintEqualToAnchor:view.trailingAnchor constant:8],
-            [mark.centerYAnchor constraintEqualToAnchor:view.centerYAnchor],
-            [mark.trailingAnchor constraintLessThanOrEqualToAnchor:host.trailingAnchor constant:-4],
-        ]];
     }
     [host bringSubviewToFront:mark];
     objc_setAssociatedObject(mark, &kMSGPVersionsKey, versions, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    // Position with an explicit frame rather than Auto Layout: Messenger's bubble
+    // sits inside passthrough views that shift their bounds, which throws off a
+    // constraint anchored to the bubble (it lands ~100pt out), but convertRect
+    // still gives the true frame. An outgoing bubble is on the right, so the mark
+    // goes on its left; an incoming bubble is on the left, so the mark on its right.
+    CGRect pill = [bubble convertRect:bubble.bounds toView:host];
+    CGFloat w = CGRectGetWidth(host.bounds);
+    BOOL outgoing = CGRectGetMidX(pill) > w * 0.5;
+    CGFloat x = outgoing ? CGRectGetMinX(pill) - kMSGPMarkGap - kMSGPMarkSize
+                         : CGRectGetMaxX(pill) + kMSGPMarkGap;
+    x = MAX(4, MIN(x, w - kMSGPMarkSize - 4));
+    mark.frame = CGRectMake(x, CGRectGetMidY(pill) - kMSGPMarkSize / 2, kMSGPMarkSize, kMSGPMarkSize);
 }
 
 #pragma mark - Hooks
