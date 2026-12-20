@@ -368,6 +368,17 @@ class IconPlist:
         return out_path
 
 
+def build_suffix(debug):
+    """What marks a debug artifact apart from a release one in its file name.
+
+    A diagnostic build logs push shapes and carries the on-device inspector, so
+    handing one out as a release is a real mistake, and the file name is the last
+    place to catch it before install. MSGPNotifyBridge.dylib keeps its plain name
+    whatever the build: the appex loads it by that name.
+    """
+    return "-Debug" if debug else ""
+
+
 class TweakBuilder:
     # Per-scheme `make package` + the versioned rename to
     # packages/Messenger-Plus-v<version>-<label>.deb. Each entry is
@@ -401,7 +412,8 @@ class TweakBuilder:
         self.version = control.version
 
     def output_deb(self, label):
-        return self.paths.packages / ("Messenger-Plus-v" + self.version + "-" + label + ".deb")
+        return self.paths.packages / ("Messenger-Plus-v" + self.version + "-" + label +
+                                      build_suffix(self.debug) + ".deb")
 
     def clean_packages(self):
         # Every run starts from an empty packages/: a stale artifact next to a
@@ -460,7 +472,8 @@ class TweakBuilder:
         if not dylib.is_file() or not bundle.is_dir():
             raise SystemExit("error: .theos/obj/MessengerPlus.{dylib,bundle} missing - "
                              "build a scheme before the TrollFools zip.")
-        out = self.paths.packages / ("Messenger-Plus-v" + self.version + "-TrollFools.zip")
+        out = self.paths.packages / ("Messenger-Plus-v" + self.version + "-TrollFools" +
+                                     build_suffix(self.debug) + ".zip")
         if out.exists():
             out.unlink()
         Log.section()
@@ -642,7 +655,8 @@ class IpaInjector:
             raise SystemExit("error: cyan not found - install it with 'pip install --user cyan' (pyzule-rw).")
 
         msgr_version = IpaVersion.read(self.paths.ipa_in)
-        ipa_out = self.paths.packages / ("Messenger-Plus-v" + msgr_version + "-rootless.ipa")
+        ipa_out = self.paths.packages / ("Messenger-Plus-v" + msgr_version + "-rootless" +
+                                         build_suffix(self.debug) + ".ipa")
         if ipa_out.exists():
             ipa_out.unlink()
 
@@ -1416,4 +1430,10 @@ class MessengerPlus:
 
 if __name__ == "__main__":
     load_dotenv(os.path.join(ROOT, ".env"))
-    sys.exit(MessengerPlus().run(sys.argv[1:]))
+    try:
+        sys.exit(MessengerPlus().run(sys.argv[1:]))
+    except KeyboardInterrupt:
+        # Ctrl-C during a build: leave quietly with a clear status instead of a
+        # traceback. 130 is the shell's convention for "ended by SIGINT".
+        Log.warn("Interrupted.")
+        sys.exit(130)
