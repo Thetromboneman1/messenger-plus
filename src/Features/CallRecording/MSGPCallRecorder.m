@@ -106,9 +106,17 @@ static OSStatus MSGPRenderNotify(void *refCon, AudioUnitRenderActionFlags *flags
                                  const AudioTimeStamp *ts, UInt32 bus, UInt32 frames,
                                  AudioBufferList *data) {
     if (!(*flags & kAudioUnitRenderAction_PostRender)) return noErr;
-    if (bus != kOutputElement || !data) return noErr;
+    if (bus != kOutputElement || !data || data->mNumberBuffers == 0) return noErr;
     if (!atomic_load_explicit(&gCapturing, memory_order_acquire)) return noErr;
     if (atomic_load_explicit(&gPaused, memory_order_acquire)) return noErr;
+    if (frames == 0) return noErr;
+
+    // On some hardware the output element's post-render buffer list arrives with
+    // no backing memory (the HAL pulls it elsewhere); handing that to ExtAudioFile
+    // dereferences NULL and takes the app down. Skip any such buffer.
+    for (UInt32 i = 0; i < data->mNumberBuffers; i++) {
+        if (!data->mBuffers[i].mData || data->mBuffers[i].mDataByteSize == 0) return noErr;
+    }
 
     // trylock, never block the audio thread: a stop in progress holds the lock
     // while it disposes the file, and dropping a buffer beats a stall.
