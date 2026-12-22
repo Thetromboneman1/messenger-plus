@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Deploy the messenger-plus-ota install worker and publish a signed IPA to it.
+"""Deploy an install worker (messenger-plus-ota by default) and publish a signed IPA to it.
 
     python3 cloud/install_page.py publish --ipa signed.ipa --build-id 1-abc --note "..."
 
 The Cloudflare token comes from the "Apollo Cloud" 1Password vault. The worker's
 own upload token and KV namespace id are kept there too, in the item
-"Apollo OTA (messenger-plus-ota)", which this script creates. The page
+"Apollo OTA (<worker name>)", which this script creates. The page
 (/install) sits behind Cloudflare Access with the same sign-in rules as the
 existing facebook-ota page. No other install worker is touched.
 """
@@ -31,13 +31,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from asc_signing import SetupError, Vault, field_value, ipa_bundle_info, log  # noqa: E402
 
 CF_API = "https://api.cloudflare.com/client/v4"
-WORKER = "messenger-plus-ota"
-SLUG = "messenger"
+# Each app has its own page. The workflow names it; the defaults are Messenger's.
+WORKER = os.environ.get("OTA_WORKER") or "messenger-plus-ota"
+SLUG = os.environ.get("OTA_SLUG") or "messenger"
+TITLE = os.environ.get("OTA_TITLE") or "Messenger"
+PAGE_NAME = os.environ.get("OTA_PAGE_NAME") or "Messenger Plus"
 # Every slot the deployed worker serves. A publish to another slug adds it for
 # that deploy only, so list long-lived slots here.
-APP_SLOTS = ("messenger",)
+APP_SLOTS = (SLUG,)
 TOKEN_ITEM = "Cloudflare API Token"
-STATE_ITEM = "Apollo OTA (messenger-plus-ota)"
+STATE_ITEM = f"Apollo OTA ({WORKER})"
 CHUNK = 20 * 1024 * 1024
 ROOT = Path(__file__).resolve().parents[1]
 WORKER_JS = ROOT / "cloud/worker.js"
@@ -155,7 +158,7 @@ def ensure_state(cf: Cloudflare, account: str, vault: Vault) -> dict:
         spaces = cf.call("GET", f"/accounts/{account}/storage/kv/namespaces?per_page=100") or []
         match = next((s for s in spaces if s.get("title") == WORKER), None)
         if not match:
-            log("OTA: creating the messenger-plus-ota KV namespace.")
+            log(f"OTA: creating the {WORKER} KV namespace.")
             match = cf.call("POST", f"/accounts/{account}/storage/kv/namespaces", {"title": WORKER})
         state["kv_namespace_id"] = match["id"]
         changed = True
@@ -224,7 +227,7 @@ def ensure_access(cf: Cloudflare, account: str, host: str) -> tuple[str, str]:
         raise SetupError("No existing *-ota Access app with a sign-in (Allow) rule to copy. Create an Access app for "
                          f"{domain} in Zero Trust with an Allow rule for your email, then rerun.")
     copied = _copy_policies(policies)
-    body = {"name": "Messenger Plus install", "domain": domain, "type": "self_hosted",
+    body = {"name": f"{PAGE_NAME} install", "domain": domain, "type": "self_hosted",
             "session_duration": "720h", "app_launcher_visible": False, "policies": copied}
     if mine:
         log(f"OTA: {domain} let people through without signing in; copying {len(copied)} sign-in rule(s) "
@@ -248,6 +251,7 @@ def deploy(cf: Cloudflare, account: str, state: dict, team: str, aud: str, slug:
         "bindings": [
             {"type": "kv_namespace", "name": "KV", "namespace_id": state["kv_namespace_id"]},
             {"type": "plain_text", "name": "APPS", "text": app_slots(slug)},
+            {"type": "plain_text", "name": "PAGE_NAME", "text": PAGE_NAME},
             {"type": "plain_text", "name": "TEAM", "text": team},
             {"type": "plain_text", "name": "AUD", "text": aud},
             {"type": "secret_text", "name": "TOKEN_SHA",
@@ -290,7 +294,7 @@ def put(url: str, token: str, data: bytes, opener: Callable[..., Any] = urllib.r
 
 
 def upload(host: str, token: str, ipa: Path, note: str, build_id: str,
-           slug: str = SLUG, title: str = "Messenger") -> dict:
+           slug: str = SLUG, title: str = TITLE) -> dict:
     info = ipa_bundle_info(ipa)
     size = ipa.stat().st_size
     chunks = math.ceil(size / CHUNK)
@@ -431,8 +435,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--build-id", required=True, help="e.g. <run number>-<short sha>")
     p.add_argument("--note", default="")
     p.add_argument("--url-file")
-    p.add_argument("--slug", default=SLUG, type=slug_arg, help="install page slot (default: messenger)")
-    p.add_argument("--title", default="Messenger", help="name shown on the install page")
+    p.add_argument("--slug", default=SLUG, type=slug_arg, help="install page slot (default: %(default)s)")
+    p.add_argument("--title", default=TITLE, help="name shown on the install page")
     r = sub.add_parser("remove", help="delete this install page and everything made for it")
     r.add_argument("--vault", default=os.environ.get("APOLLO_CLOUD_VAULT", "Apollo Cloud"))
     args = parser.parse_args(argv)
