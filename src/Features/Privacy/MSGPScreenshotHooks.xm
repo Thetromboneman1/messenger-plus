@@ -3,7 +3,9 @@
 // three are suppressed. AllowScreenCapture lets view-once media be captured at
 // all: Messenger hides it with a secure UITextField canvas (dropped from a
 // still) and an overlay -_didCaptureContent draws when recording starts, so
-// the provider returns nil and that method is neutralised.
+// the provider returns nil and that method is neutralised. Instants
+// ("Quicksnap") carry their own capture-protection gate, so AllowScreenCapture
+// also answers that gate NO and brings Instants under the same universal toggle.
 
 #import "MSGPHeaders.h"
 #import "MSGPPrefs.h"
@@ -112,6 +114,23 @@ static inline BOOL MSGPCaptureReactionSuppressed(void) {
 
 %end // MSGPCaptureExclusion
 
+#pragma mark - Instants (Quicksnap) capture gate
+
+// One policy call decides whether Instants build their secure capture canvas.
+
+%group MSGPQuicksnapCapture
+
+%hook _TtC18MSGQuicksnapGating18MSGQuicksnapGating
+
++ (BOOL)isScreenCaptureProtectionEnabledWithMailbox:(id)mailbox {
+    if (MSGPEnabled(MSGPKeyAllowScreenCapture)) return NO;
+    return %orig;
+}
+
+%end
+
+%end // MSGPQuicksnapCapture
+
 void MSGPInitScreenshotHooks(void) {
     // Gated per group on the selector as well as the class: hooking one a class
     // has lost installs an override nothing calls.
@@ -132,5 +151,9 @@ void MSGPInitScreenshotHooks(void) {
     }
     if (objc_getClass("MSGBlockScreenshotViewProvider")) {
         MSGP_ONCE(gCaptureExclusion) { %init(MSGPCaptureExclusion); }
+    }
+    Class quicksnap = objc_getClass("_TtC18MSGQuicksnapGating18MSGQuicksnapGating");
+    if (quicksnap && [quicksnap respondsToSelector:@selector(isScreenCaptureProtectionEnabledWithMailbox:)]) {
+        MSGP_ONCE(gQuicksnapCapture) { %init(MSGPQuicksnapCapture); }
     }
 }
