@@ -1,12 +1,12 @@
 name: Build Messenger Plus (.ipa)
 
-# Build a sideloadable Messenger Plus IPA from a decrypted Messenger IPA you
-# supply.
+# Build a sideloadable Messenger Plus IPA from a decrypted Messenger IPA you supply.
 #
-# We ship no decrypted Messenger IPA (we cannot, for legal reasons), so you
-# provide a direct download URL to your own. The workflow builds the tweak from
-# source (Theos), then reuses build.py to inject it - together with the custom
-# app-icons - into your IPA with cyan and publishes the result as a draft release.
+# We ship no decrypted Messenger IPA (we cannot, for legal reasons), so you provide
+# a direct download URL to your own. The workflow builds the tweak from source
+# (Theos), then reuses build.py to inject it — together with the custom app-icons
+# and the notification-service bridge — into your IPA with cyan and publishes the
+# result as a draft release.
 
 on:
   workflow_dispatch:
@@ -31,8 +31,10 @@ concurrency:
 jobs:
   build:
     name: Inject tweak into IPA
-    # macOS so Theos uses Xcode's toolchain and iOS SDK directly.
-    runs-on: macos-latest
+    # Ubuntu, not macOS: nothing on this path needs Xcode. Theos cross-compiles
+    # with its own Linux toolchain, and cyan ships a Linux insert_dylib, so the
+    # notification-service bridge is injected here too.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
@@ -45,11 +47,11 @@ jobs:
           submodules: recursive
 
       # Keep the user-supplied IPA URL (which may contain access tokens) out of
-      # the logs. The bundle id is harmless, so it stays visible.
+      # the logs. Display name and bundle id are harmless, so they stay visible.
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: bundle_id
+          exclude_inputs: display_name,bundle_id
 
       - name: Download and validate IPA
         run: |
@@ -62,11 +64,8 @@ jobs:
             exit 1
           fi
 
-      - name: Install build dependencies
-        run: brew install ldid dpkg xz
-
       - name: Set up Theos
-        run: git clone --quiet --recursive https://github.com/theos/theos.git "$THEOS"
+        uses: ./.github/actions/setup-theos
 
       - name: Install cyan
         run: pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
@@ -84,8 +83,8 @@ jobs:
         id: meta
         run: |
           # build.py writes space-free filenames whose versions are derived
-          # automatically - never hardcoded:
-          #   Messenger-Plus-v{msgr_version}-rootless.ipa   (from the IPA's Info.plist)
+          # automatically — never hardcoded:
+          #   Messenger-Plus-v{fb_version}-rootless.ipa   (from the IPA's Info.plist)
           #   Messenger-Plus-v{tweak_version}-rootless.deb  (from ./control)
           #   Messenger-Plus-v{tweak_version}-rootfull.deb  (from ./control)
           if ! ls packages/*.ipa >/dev/null 2>&1; then

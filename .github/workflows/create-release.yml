@@ -4,18 +4,19 @@ name: Create Draft Release
 # where {version} is read from ./control.
 #
 # What it does, in order:
-#   1. Read Version from ./control (e.g. 1.0.0 -> tag v1.0.0).
+#   1. Read Version from ./control (e.g. 1.0.7 -> tag v1.0.7).
 #   2. Fail if a release for that version already exists.
 #   3. Build the tweak the same way CI does (Theos + build.py --no-ipa), which
 #      produces every variant: rootless, rootfull and roothide .deb, plus the
 #      TrollFools zip.
-#   4. Open a DRAFT release carrying those packages and the TrollFools zip, with
-#      GitHub's automatically generated release notes.
+#   4. Open a DRAFT release carrying those packages, the TrollFools zip and the
+#      notification-bridge .dylib (when it builds), with GitHub's automatically
+#      generated release notes.
 #
 # You then review the draft and publish it as the main release yourself from the
 # GitHub UI. It attaches no .ipa, so it stays within .github/RELEASE-POLICY.md
-# (no .ipa on a published release); the .deb packages and the TrollFools zip are
-# the tweak itself and carry none of Messenger's code.
+# (no .ipa on a published release); the .deb packages, the TrollFools zip and the
+# .dylib are the tweak itself and carry none of Messenger's code.
 
 on:
   workflow_dispatch:
@@ -26,9 +27,9 @@ permissions:
 jobs:
   draft-release:
     name: Build and open the draft release
-    # macOS so Theos uses Xcode's toolchain and iOS SDK directly, exactly like
-    # the Build Tweak (.deb) workflow.
-    runs-on: macos-latest
+    # Ubuntu, exactly like the Build Tweak (.deb) workflow, and for the same
+    # reason: no macOS runner to wait for and nothing here needs Xcode.
+    runs-on: ubuntu-latest
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
@@ -57,19 +58,20 @@ jobs:
         run: |
           tag="${{ steps.meta.outputs.tag }}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $tag already exists - bump Version in ./control (or delete that release) before running this."
+            echo "::error::Release $tag already exists — bump Version in ./control (or delete that release) before running this."
             exit 1
           fi
-          echo "No existing $tag release - proceeding to build."
-
-      - name: Install Theos build dependencies
-        run: brew install ldid dpkg xz
+          echo "No existing $tag release — proceeding to build."
 
       - name: Set up Theos
-        run: git clone --quiet --recursive https://github.com/theos/theos.git "$THEOS"
+        uses: ./.github/actions/setup-theos
 
       - name: Build the tweak package (.deb)
         run: python3 build.py --no-ipa
+
+      - name: Build the notification-bridge dylib (best effort)
+        continue-on-error: true
+        run: make -C MSGPNotifyBridge/src FINALPACKAGE=1
 
       - name: Collect release assets
         id: assets
@@ -82,6 +84,12 @@ jobs:
           # already lives inside the .deb.
           cp packages/Messenger-Plus-v*.deb dist/ 2>/dev/null || true
           cp packages/Messenger-Plus-v*.zip dist/ 2>/dev/null || true
+          # The notification-service bridge dylib, when it built.
+          if [ -f MSGPNotifyBridge/src/.theos/obj/MSGPNotifyBridge.dylib ]; then
+            cp MSGPNotifyBridge/src/.theos/obj/MSGPNotifyBridge.dylib dist/MSGPNotifyBridge.dylib
+          elif [ -f packages/MSGPNotifyBridge.dylib ]; then
+            cp packages/MSGPNotifyBridge.dylib dist/MSGPNotifyBridge.dylib
+          fi
           echo "Assets to attach:"
           ls -la dist/
           if [ -z "$(ls -A dist/)" ]; then
