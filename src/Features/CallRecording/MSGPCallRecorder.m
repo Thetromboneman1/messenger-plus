@@ -185,8 +185,19 @@ static OSStatus MSGPAudioOutputUnitStop(AudioUnit unit) {
     });
 }
 
+// The call's own voice-processing IO unit, which is the only one we tap. Checked
+// so a call answered from the locked CallKit screen, whose unit starts before the
+// in-app call screen ever appears, is still latched and can be recorded on unlock.
+static BOOL MSGPIsVoiceUnit(AudioUnit unit) {
+    AudioComponent comp = AudioComponentInstanceGetComponent(unit);
+    AudioComponentDescription desc = {0};
+    if (!comp || AudioComponentGetDescription(comp, &desc) != noErr) return NO;
+    return desc.componentType == kAudioUnitType_Output &&
+           desc.componentSubType == kAudioUnitSubType_VoiceProcessingIO;
+}
+
 - (void)audioUnitDidStart:(AudioUnit)unit {
-    if (!self.callActive || unit == NULL) return;
+    if (unit == NULL || !MSGPIsVoiceUnit(unit)) return;
     if (atomic_load(&gActiveUnit) == NULL) atomic_store(&gActiveUnit, unit);
     if (self.wantRecording && !atomic_load(&gCapturing)) [self beginCaptureOnUnit:unit];
 }
