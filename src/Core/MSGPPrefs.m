@@ -47,6 +47,7 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         // A tap on a call button places a real call, so the guard that stops it
         // is the user's to switch on.
         MSGPKeyCallConfirmation : @NO,
+        MSGPKeyInAppCalls : @NO,
         // Recording another person's call captures their voice without telling
         // them, so the master switch is the user's to turn on. The in-call
         // indicator is always shown while recording, never behind a flag.
@@ -58,16 +59,22 @@ static NSString *const kSuiteName = @"com.shajon.msgplus";
         // user's to turn on.
         MSGPKeyHistoryEnabled : @NO,
         MSGPKeyHistoryKeepEdits : @NO,
+        MSGPKeyKeepUnsent : @NO,
         // Withholding a read receipt changes what other people are told, so it
         // is the user's call to make rather than a default.
         MSGPKeyReadChatsAnonymously : @NO,
         MSGPKeyNoScreenshotDetection : @YES,
         MSGPKeyAllowScreenCapture : @YES,
+        MSGPKeyHideInstants : @NO,
         // The automatic sweep is the schedule, not every launch: a launch sweep
         // makes the app re-download its caches on every cold start.
         MSGPKeyAutoClearCache : @NO,
         MSGPKeyCacheSchedule : @"24",
         MSGPKeyTabBarStyle : @"glass",
+        // Restyling every label in the app is a deliberate, reversible opt-in; the
+        // scale is the identity until the user moves it.
+        MSGPKeyCustomFontEnabled : @NO,
+        MSGPKeyCustomFontScale : @100,
         MSGPKeyHidePeopleTab : @NO,
         MSGPKeyHideNotificationsTab : @NO,
         MSGPKeyNotifyUpdates : @YES,

@@ -27,6 +27,10 @@ NSString *const MSGPKeyHideNotificationsTab = @"hideNotificationsTab";
 
 NSString *const MSGPKeySelectedAppIcon = @"selectedAppIcon";
 
+NSString *const MSGPKeyCustomFontEnabled = @"customFontEnabled";
+NSString *const MSGPKeyCustomFontName = @"customFontName";
+NSString *const MSGPKeyCustomFontScale = @"customFontScale";
+
 NSString *const MSGPKeyLinksInSafari = @"linksInSafari";
 NSString *const MSGPKeyAutoClearCache = @"autoClearCache";
 NSString *const MSGPKeyCacheSchedule = @"cacheSchedule";
@@ -38,15 +42,18 @@ NSString *const MSGPKeySaveOnLongPress = @"saveOnLongPress";
 
 NSString *const MSGPKeyDownloadHDMedia = @"downloadHDMedia";
 NSString *const MSGPKeyCallConfirmation = @"callConfirmation";
+NSString *const MSGPKeyInAppCalls = @"inAppCalls";
 NSString *const MSGPKeyCallRecEnabled = @"callRecEnabled";
 NSString *const MSGPKeyCallRecAuto = @"callRecAuto";
 NSString *const MSGPKeyCallRecFloatingButton = @"callRecFloatingButton";
 NSString *const MSGPKeyHistoryEnabled = @"historyEnabled";
 NSString *const MSGPKeyHistoryKeepEdits = @"historyKeepEdits";
+NSString *const MSGPKeyKeepUnsent = @"keepUnsent";
 
 NSString *const MSGPKeyReadChatsAnonymously = @"readChatsAnonymously";
 NSString *const MSGPKeyNoScreenshotDetection = @"noScreenshotDetection";
 NSString *const MSGPKeyAllowScreenCapture = @"allowScreenCapture";
+NSString *const MSGPKeyHideInstants = @"hideInstants";
 
 NSString *const MSGPKeyNotifyUpdates = @"notifyUpdates";
 NSString *const MSGPKeyLastNotifiedVersion = @"lastNotifiedVersion";

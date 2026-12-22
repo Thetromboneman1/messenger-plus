@@ -42,12 +42,17 @@ MessengerPlus_FILES = \
 	src/Features/Notifications/MSGPNotificationHooks.xm \
 	src/Features/Onboarding/MSGPWelcomeController.m \
 	src/Features/Confirmation/MSGPConfirmHooks.xm \
+	src/Features/Calls/MSGPInAppCallHooks.xm \
 	src/Features/CallRecording/MSGPCallRecorder.m \
 	src/Features/CallRecording/MSGPCallVideoWriter.m \
 	src/Features/CallRecording/MSGPCallRecordingFiles.m \
 	src/Features/CallRecording/MSGPCallRecordControl.m \
 	src/Features/CallRecording/MSGPCallRecordingHooks.xm \
+	src/Features/Fonts/MSGPFontManager.m \
+	src/Features/Fonts/MSGPFontController.m \
+	src/Features/Fonts/MSGPFontHooks.xm \
 	src/Features/Inbox/MSGPInboxHooks.xm \
+	src/Features/Instants/MSGPInstantHooks.xm \
 	src/Features/Messages/MSGPMessageMemory.m \
 	src/Features/Messages/MSGPEditHistoryController.m \
 	src/Features/Messages/MSGPMessageHooks.xm \
@@ -86,12 +91,15 @@ MSGP_INCLUDE_DIRS = \
 	src/Features/AppIcons \
 	src/Features/Cache \
 	src/Features/CallRecording \
+	src/Features/Calls \
 	src/Features/Confirmation \
+	src/Features/Fonts \
 	src/Features/Language \
 	src/Features/Links \
 	src/Features/Media \
 	src/Features/FacebookPlus \
 	src/Features/Inbox \
+	src/Features/Instants \
 	src/Features/Messages \
 	src/Features/Notifications \
 	src/Features/Onboarding \
@@ -105,7 +113,7 @@ MSGP_INCLUDE_DIRS = \
 MessengerPlus_CFLAGS  = -fobjc-arc -Wno-deprecated-declarations \
 	-DMSGP_VERSION='@"$(MSGP_VERSION)"' \
 	$(addprefix -I,$(MSGP_INCLUDE_DIRS))
-MessengerPlus_FRAMEWORKS = UIKit Foundation Photos PhotosUI QuartzCore CoreGraphics CoreText AVFoundation CoreMedia CoreVideo AudioToolbox Security WebKit UserNotifications
+MessengerPlus_FRAMEWORKS = UIKit Foundation Photos PhotosUI QuartzCore CoreGraphics CoreText AVFoundation CoreMedia CoreVideo AudioToolbox Security WebKit UserNotifications QuickLook ImageIO
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

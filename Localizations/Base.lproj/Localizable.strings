@@ -11,6 +11,9 @@
 "alert.history.confirm" = "Turn On";
 "alert.history.message" = "This reveals earlier versions of messages other people edited, while the app is open. Using it is your responsibility.";
 "alert.history.title" = "Turn On Edit History?";
+"alert.historyclear.confirm" = "Clear";
+"alert.historyclear.message" = "This permanently deletes every saved message kept on this device for this account. It cannot be undone.";
+"alert.historyclear.title" = "Clear Saved Messages?";
 "alert.metaplus.confirm" = "Enable";
 "alert.metaplus.message" = "This unlocks paid features for preview only. If you use a feature that interacts with Meta's servers, your account may be suspended.";
 "alert.metaplus.title" = "Enable Facebook Plus?";
@@ -22,12 +25,16 @@
 "callrec.photos.request" = "Request";
 "callrec.save.failed" = "Could not save the recording.";
 
+"cat.antidelete.summary" = "Keep messages other people unsend";
+"cat.antidelete.title" = "Anti-delete";
 "cat.appearance.summary" = "Alternate app icons";
 "cat.appearance.title" = "Appearance";
 "cat.callrec.summary" = "Record calls and manage the library";
 "cat.callrec.title" = "Call Recording";
 "cat.chrome.summary" = "Hide tabs and the Meta AI button";
 "cat.chrome.title" = "Navigation";
+"cat.customfont.summary" = "Restyle and resize Messenger's text";
+"cat.customfont.title" = "Custom Font";
 "cat.general.summary" = "Links, language, cache and more";
 "cat.general.title" = "General";
 "cat.history.summary" = "See earlier versions of edited messages";
@@ -46,16 +53,29 @@
 "cat.subscriber.title" = "Facebook Plus";
 
 "common.cancel" = "Cancel";
+"common.delete" = "Delete";
+"customfont.import" = "Import Font";
+"customfont.section.bundled" = "Fonts";
+"customfont.section.imported" = "Imported";
+"customfont.system" = "Messenger Default";
 "common.ok" = "OK";
 
+"footer.antidelete" = "Stays off until you turn it on. A message other people unsend is kept with its original text, marked with a trash icon. Messages deleted before you saw them cannot be recovered.";
 "footer.callrec" = "Recording stays off until you turn it on. While a recording runs, an indicator is shown on the call.";
+"footer.customfont" = "Off until you turn it on. Reopen Messenger for the new text to take full effect.";
 "footer.history" = "Stays off until you turn it on. A message's edit history is kept per account on this device.";
+"footer.historyclear" = "Removes every saved message kept on this device for this account.";
 "footer.historyportable" = "History is kept per account on this device. Export shares this account's history; import only accepts a file from the same account.";
+"footer.inappcalls" = "Calls still ring normally, on the lock screen too, so none is missed. This only brings a call you answer into Messenger, where recording works.";
 "footer.metaplus" = "Preview only. Server-side features will not work.";
 "footer.notifyexport" = "Writes everything above to a JSON file, entitlement keys and all, so a bug report can carry the readings rather than a description of them.";
 
 "history.edits.original" = "Original";
 "history.edits.title" = "Edit History";
+
+"media.deleted.photo" = "📷 Photo\nsaved on\nthis device\ntap to view";
+"media.deleted.video" = "🎞 Video\nsaved on\nthis device\ntap to view";
+"media.deleted.voice" = "🎤 Voice message · tap to view";
 
 "info.appVersion" = "Messenger Version";
 "info.developer" = "Developer Name";
@@ -167,8 +187,17 @@
 "row.clearcache.title" = "Clear Cache";
 "row.downloadhd.desc" = "Save the original file instead of the one on screen";
 "row.downloadhd.title" = "Download Photos in HD";
+"row.customfont.title" = "Font";
+"row.customfontenabled.desc" = "Replace Messenger's text with a font you choose";
+"row.customfontenabled.title" = "Custom Font";
+"row.fontface.desc" = "Pick a bundled or imported font";
+"row.fontface.title" = "Font";
+"row.fontscale.desc" = "Scale the text size across the app";
+"row.fontscale.title" = "Text Size";
 "row.hidealsofrommeta.desc" = "Remove the cross-promotion section from the menu";
 "row.hidealsofrommeta.title" = "Hide “Also from Meta”";
+"row.hideinstants.desc" = "Remove the Instants camera and tray from the app";
+"row.hideinstants.title" = "Hide Instants";
 "row.hidemetaai.desc" = "Remove the floating Meta AI button";
 "row.hidemetaai.title" = "Hide Meta AI";
 "row.hidenotificationstab.desc" = "Remove the Notifications tab from the tab bar";
@@ -182,11 +211,17 @@
 "row.historyenabled.desc" = "Watch messages for edits";
 "row.historyenabled.title" = "Edit History";
 "row.historyexport.desc" = "Share this account's saved history";
+"row.historyclear.desc" = "Delete every saved message on this device";
+"row.historyclear.title" = "Clear Saved Messages";
 "row.historyexport.title" = "Export History";
 "row.historyimport.desc" = "Merge a saved history from the same account";
 "row.historyimport.title" = "Import History";
 "row.historykeepedits.desc" = "Mark an edited message and show its earlier versions on a tap";
 "row.historykeepedits.title" = "Show Edit History";
+"row.inappcalls.desc" = "Bring an answered call into Messenger so it can be recorded";
+"row.inappcalls.title" = "In-App Calls";
+"row.keepunsent.desc" = "Keep messages the other person unsends and show the original text";
+"row.keepunsent.title" = "Keep Unsent Messages";
 "row.language.title" = "Language";
 "row.linksinsafari.desc" = "Open external links in Safari instead of the in-app browser";
 "row.linksinsafari.title" = "Open Links in Safari";
@@ -235,6 +270,9 @@
 "story.markseen.title" = "Mark as Seen";
 
 "toast.cacheCleared" = "Freed %@";
+"toast.fontImportFailed" = "Could not import that font.";
+"toast.fontImported" = "Font imported.";
+"toast.historyCleared" = "Saved messages cleared.";
 "toast.historyEmpty" = "Nothing saved yet.";
 "toast.historyImportFailed" = "Could not import that file.";
 "toast.historyImportMismatch" = "That file belongs to a different account.";

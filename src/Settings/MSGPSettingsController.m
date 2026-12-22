@@ -17,6 +17,8 @@
 #import "MSGPSettingsController.h"
 #import "MSGPSearchBar.h"
 #import "MSGPAppIconController.h"
+#import "MSGPFontController.h"
+#import "MSGPFontManager.h"
 #import "MSGPCacheCleaner.h"
 #import "MSGPLanguageController.h"
 #import "MSGPUpdateChecker.h"
@@ -71,6 +73,8 @@ static NSString *const kActionLanguage   = @"language";
 static NSString *const kActionClearCache = @"clearCache";
 static NSString *const kActionCacheSchedule = @"cacheSchedule";
 static NSString *const kActionTabBarStyle   = @"tabBarStyle";
+static NSString *const kActionCustomFont    = @"customFont";
+static NSString *const kActionFontScale     = @"fontScale";
 static NSString *const kActionWelcome    = @"welcome";
 static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionLogExport  = @"logExport";
@@ -79,6 +83,7 @@ static NSString *const kActionCallRecPhotos = @"callRecPhotos";
 static NSString *const kActionNotifyExport  = @"notifyExport";
 static NSString *const kActionHistoryExport = @"historyExport";
 static NSString *const kActionHistoryImport = @"historyImport";
+static NSString *const kActionHistoryClear  = @"historyClear";
 
 /// Associated-object key for a switch's confirm-on-enable payload.
 static const void *kMSGPSwitchConfirmKey = &kMSGPSwitchConfirmKey;
@@ -499,7 +504,8 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
         // A row that opens a sheet of choices carries the up/down glyph instead
         // of the push chevron, so a dropdown does not read as another page.
         BOOL isPicker = [row[kRowKey] isEqualToString:kActionCacheSchedule] ||
-                        [row[kRowKey] isEqualToString:kActionTabBarStyle];
+                        [row[kRowKey] isEqualToString:kActionTabBarStyle] ||
+                        [row[kRowKey] isEqualToString:kActionFontScale];
         // An action row that pushes a page of its own adds its id to this test
         // (e.g. `|| [row[kRowKey] isEqualToString:kActionAppIcon]`).
         NSString *glyph = row[kRowGlyph];
@@ -509,6 +515,7 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
                            isPicker ||
                            [row[kRowKey] isEqualToString:kActionAppIcon] ||
                            [row[kRowKey] isEqualToString:kActionLanguage] ||
+                           [row[kRowKey] isEqualToString:kActionCustomFont] ||
                            [row[kRowKey] isEqualToString:kActionWelcome];
         if (showChevron) {
             NSString *symbol = glyph ?: (isPicker ? @"chevron.up.chevron.down" : @"chevron.right");
@@ -634,6 +641,22 @@ static UIImage *MSGPScaledIcon(UIImage *image, CGFloat side) {
     [self presentViewController:picker animated:YES completion:nil];
 }
 
+// Wipes the saved archive after a destructive confirm. One store backs both edit
+// history and anti-delete, so this clears everything kept for this account.
+- (void)confirmClearHistory {
+    [MSGPAlert showWithTitle:MSGPL(@"alert.historyclear.title")
+                     message:MSGPL(@"alert.historyclear.message")
+                 cancelTitle:MSGPL(@"common.cancel")
+                confirmTitle:MSGPL(@"alert.historyclear.confirm")
+                 destructive:YES
+                   onConfirm:^{
+        [MSGPMessageMemory.shared clearAll];
+        [MSGPToastManager.shared showMessage:MSGPL(@"toast.historyCleared") success:YES];
+        MSGPDiag(@"settings", @"message history cleared");
+    }
+                    onCancel:nil];
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)controller
     didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *url = urls.firstObject;
@@ -731,7 +754,8 @@ static NSDictionary *MSGPInfoRow(NSString *title, NSString *value, NSString *ico
 static BOOL MSGPRowGatesOtherRows(NSString *key) {
     return [key isEqualToString:MSGPKeyAutoClearCache] ||
            [key isEqualToString:MSGPKeyCallRecEnabled] ||
-           [key isEqualToString:MSGPKeyHistoryEnabled];
+           [key isEqualToString:MSGPKeyHistoryEnabled] ||
+           [key isEqualToString:MSGPKeyCustomFontEnabled];
 }
 
 /// Maps a stored tab-bar choice to the words for it.
@@ -813,6 +837,12 @@ static NSArray<NSDictionary *> *MSGPCallRecordingSections(void) {
             MSGPGatedRow(MSGPActionRow(kActionCallRecPhotos, MSGPL(@"row.callrecphotos.title"),
                                        MSGPL(@"row.callrecphotos.desc"), @"photo.badge.plus", NO), on),
         ]),
+        // Independent of recording: keeps CallKit ringing, and runs an answered
+        // call in-app so the recorder can reach it, locked screen included.
+        MSGPSection(MSGPL(@"footer.inappcalls"), @[
+            MSGPSwitchRow(MSGPKeyInAppCalls, MSGPL(@"row.inappcalls.title"),
+                          MSGPL(@"row.inappcalls.desc"), @"phone.arrow.down.left"),
+        ]),
         // A guard on this device, independent of recording: it asks before a call
         // is placed, and tells nobody anything.
         MSGPSection(nil, @[
@@ -845,6 +875,54 @@ static NSArray<NSDictionary *> *MSGPMessageHistorySections(void) {
                                        MSGPL(@"row.historyexport.desc"), @"square.and.arrow.up", NO), on),
             MSGPGatedRow(MSGPActionRow(kActionHistoryImport, MSGPL(@"row.historyimport.title"),
                                        MSGPL(@"row.historyimport.desc"), @"square.and.arrow.down", NO), on),
+        ]),
+    ];
+}
+
+#pragma mark Anti-delete
+
+/// The anti-delete page: a self-contained switch that keeps messages other people
+/// unsend (it drives its own capture, independent of edit history), then a clear
+/// button that wipes the saved archive. Plist-backed for now.
+static NSArray<NSDictionary *> *MSGPAntiDeleteSections(void) {
+    BOOL on = MSGPEnabled(MSGPKeyKeepUnsent);
+    return @[
+        MSGPSection(MSGPL(@"footer.antidelete"), @[
+            MSGPSwitchRow(MSGPKeyKeepUnsent, MSGPL(@"row.keepunsent.title"),
+                          MSGPL(@"row.keepunsent.desc"), @"arrow.uturn.left.circle"),
+        ]),
+        MSGPSection(MSGPL(@"footer.historyclear"), @[
+            MSGPGatedRow(MSGPActionRow(kActionHistoryClear, MSGPL(@"row.historyclear.title"),
+                                       MSGPL(@"row.historyclear.desc"), @"trash", NO), on),
+        ]),
+    ];
+}
+
+#pragma mark Custom font
+
+/// The custom-font category: a master switch, then the face picker and the text
+/// scale, both frozen while the switch is off (they have no effect until then).
+static NSArray<NSDictionary *> *MSGPCustomFontSections(void) {
+    BOOL on = MSGPEnabled(MSGPKeyCustomFontEnabled);
+
+    NSMutableDictionary *faceRow =
+        [MSGPActionRow(kActionCustomFont, MSGPL(@"row.fontface.title"),
+                       MSGPL(@"row.fontface.desc"), @"character.book.closed", NO) mutableCopy];
+    faceRow[kRowValue] = [MSGPFontManager.shared activeDisplayName] ?: MSGPL(@"customfont.system");
+
+    NSMutableDictionary *scaleRow =
+        [MSGPActionRow(kActionFontScale, MSGPL(@"row.fontscale.title"),
+                       MSGPL(@"row.fontscale.desc"), @"textformat.size", NO) mutableCopy];
+    scaleRow[kRowValue] = [NSString stringWithFormat:@"%.0f%%", [MSGPFontManager.shared scalePercent]];
+
+    return @[
+        MSGPSection(MSGPL(@"footer.customfont"), @[
+            MSGPSwitchRow(MSGPKeyCustomFontEnabled, MSGPL(@"row.customfontenabled.title"),
+                          MSGPL(@"row.customfontenabled.desc"), @"textformat"),
+        ]),
+        MSGPSection(nil, @[
+            MSGPGatedRow(faceRow, on),
+            MSGPGatedRow(scaleRow, on),
         ]),
     ];
 }
@@ -940,12 +1018,16 @@ static NSArray<NSDictionary *> *MSGPPrivacySections(void) {
                           MSGPL(@"row.noscreenshot.desc"), @"camera.viewfinder"),
             MSGPSwitchRow(MSGPKeyAllowScreenCapture, MSGPL(@"row.allowcapture.title"),
                           MSGPL(@"row.allowcapture.desc"), @"camera.on.rectangle"),
+            MSGPSwitchRow(MSGPKeyHideInstants, MSGPL(@"row.hideinstants.title"),
+                          MSGPL(@"row.hideinstants.desc"), @"eye.slash"),
         ]),
         MSGPSection(nil, @[
             MSGPNavRow(MSGPL(@"cat.stories.title"), MSGPL(@"cat.stories.summary"),
                        @"eye", MSGPStoriesSections()),
             MSGPNavRow(MSGPL(@"cat.history.title"), MSGPL(@"cat.history.summary"),
                        @"clock.arrow.circlepath", MSGPMessageHistorySections()),
+            MSGPNavRow(MSGPL(@"cat.antidelete.title"), MSGPL(@"cat.antidelete.summary"),
+                       @"arrow.uturn.left.circle", MSGPAntiDeleteSections()),
             MSGPNavRow(MSGPL(@"cat.callrec.title"), MSGPL(@"cat.callrec.summary"),
                        @"record.circle", MSGPCallRecordingSections()),
         ]),
@@ -963,6 +1045,8 @@ static NSArray<NSDictionary *> *MSGPCategoryCatalog(void) {
                 MSGPActionRow(kActionAppIcon, MSGPL(@"row.appicon.title"),
                               MSGPL(@"row.appicon.desc"), @"app.badge", NO),
                 MSGPTabBarStyleRow(),
+                MSGPNavRow(MSGPL(@"cat.customfont.title"), MSGPL(@"cat.customfont.summary"),
+                           @"character.book.closed", MSGPCustomFontSections()),
             ]),
         ]},
         @{ kRowTitle : MSGPL(@"cat.chrome.title"), kRowDesc : MSGPL(@"cat.chrome.summary"),
@@ -1151,6 +1235,11 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
     if ([action isEqualToString:kActionAppIcon]) {
         [self.navigationController pushViewController:[[MSGPAppIconController alloc] init]
                                              animated:YES];
+    } else if ([action isEqualToString:kActionCustomFont]) {
+        [self.navigationController pushViewController:[[MSGPFontController alloc] init]
+                                             animated:YES];
+    } else if ([action isEqualToString:kActionFontScale]) {
+        [self presentFontScalePicker];
     } else if ([action isEqualToString:kActionCallRecPhotos]) {
         [self requestPhotosPermission];
     } else if ([action isEqualToString:kActionLanguage]) {
@@ -1176,6 +1265,8 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
         [self exportHistory];
     } else if ([action isEqualToString:kActionHistoryImport]) {
         [self importHistory];
+    } else if ([action isEqualToString:kActionHistoryClear]) {
+        [self confirmClearHistory];
     } else if ([action isEqualToString:kActionLogClear]) {
         MSGPLogClear();
         // Rebuild the page so the recorded-line count drops to 0 at once, rather
@@ -1260,6 +1351,32 @@ static NSArray<NSDictionary *> *MSGPCategories(void) {
 
     // iPad: anchor the popover to the centre of the screen, or it crashes for
     // want of a source view.
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect =
+        CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+/// How large Messenger's text is drawn, as a percentage of its usual size.
+- (void)presentFontScalePicker {
+    UIAlertController *sheet = [UIAlertController
+        alertControllerWithTitle:MSGPL(@"row.fontscale.title")
+                         message:nil
+                  preferredStyle:UIAlertControllerStyleActionSheet];
+
+    __weak __typeof(self) weakSelf = self;
+    for (NSNumber *percent in @[ @80, @90, @100, @110, @125, @150, @175, @200 ]) {
+        NSString *title = [NSString stringWithFormat:@"%@%%", percent];
+        [sheet addAction:[UIAlertAction actionWithTitle:title
+                                                 style:UIAlertActionStyleDefault
+                                               handler:^(UIAlertAction *a) {
+            [MSGPFontManager.shared setScalePercent:percent.doubleValue];
+            [weakSelf reloadCurrentCategory];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:MSGPL(@"common.cancel")
+                                             style:UIAlertActionStyleCancel handler:nil]];
+    sheet.view.tintColor = UIColor.systemBlueColor;
     sheet.popoverPresentationController.sourceView = self.view;
     sheet.popoverPresentationController.sourceRect =
         CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);

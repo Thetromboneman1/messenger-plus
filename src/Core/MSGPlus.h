@@ -62,6 +62,11 @@ extern NSString *const MSGPKeyHideNotificationsTab; // Drop the Notifications ta
 // Absent means "no choice made", which keeps the stickiness hook out of the way.
 extern NSString *const MSGPKeySelectedAppIcon;     // Applied alternate icon name
 
+#pragma mark Custom font
+extern NSString *const MSGPKeyCustomFontEnabled;   // Master: restyle Messenger's text
+extern NSString *const MSGPKeyCustomFontName;      // Active PostScript name, absent = system face
+extern NSString *const MSGPKeyCustomFontScale;     // Text scale, percent (100 = unchanged)
+
 #pragma mark General
 extern NSString *const MSGPKeyLinksInSafari;       // Hand an off-Meta link to the default browser
 extern NSString *const MSGPKeyAutoClearCache;      // Sweep the caches on every launch
@@ -76,6 +81,7 @@ extern NSString *const MSGPKeyDownloadHDMedia;    // Save the original file, not
 
 #pragma mark Calls
 extern NSString *const MSGPKeyCallConfirmation;     // Ask before an audio or video call
+extern NSString *const MSGPKeyInAppCalls;           // Run answered calls in-app so recording works, CallKit still rings
 
 #pragma mark Call recording
 extern NSString *const MSGPKeyCallRecEnabled;        // Master switch for recording calls
@@ -85,11 +91,13 @@ extern NSString *const MSGPKeyCallRecFloatingButton; // Show the floating record
 #pragma mark Message history
 extern NSString *const MSGPKeyHistoryEnabled;       // Master: watch messages for edits
 extern NSString *const MSGPKeyHistoryKeepEdits;     // Show a message's edit history on a tap
+extern NSString *const MSGPKeyKeepUnsent;           // Keep messages the sender unsent, with the original text
 
 #pragma mark Privacy
 extern NSString *const MSGPKeyReadChatsAnonymously;  // Open a chat without sending a read receipt
 extern NSString *const MSGPKeyNoScreenshotDetection; // Never report a screenshot
 extern NSString *const MSGPKeyAllowScreenCapture;   // Show view-once media in screenshots and recordings
+extern NSString *const MSGPKeyHideInstants;         // Hide the Instants (Quicksnap) entry points
 
 #pragma mark Updates
 extern NSString *const MSGPKeyNotifyUpdates;        // Check GitHub for a new version on launch

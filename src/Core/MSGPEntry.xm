@@ -16,12 +16,15 @@ extern void MSGPInitTabBarHooks(void);
 extern void MSGPInitInboxHooks(void);
 extern void MSGPInitMediaHooks(void);
 extern void MSGPInitCallHooks(void);
+extern void MSGPInitInAppCallHooks(void);
 extern void MSGPInitCallRecordingHooks(void);
 extern void MSGPInitReadReceiptHooks(void);
 extern void MSGPInitScreenshotHooks(void);
+extern void MSGPInitInstantHooks(void);
 extern void MSGPInitLinkHooks(void);
 extern void MSGPInitNotificationHooks(void);
 extern void MSGPInitMessagesHooks(void);
+extern void MSGPInitFontHooks(void);
 
 /// Safe to call repeatedly: every group latches itself with MSGP_ONCE.
 static void MSGPInstallHooks(void) {
@@ -34,12 +37,15 @@ static void MSGPInstallHooks(void) {
     MSGPInitInboxHooks();
     MSGPInitMediaHooks();
     MSGPInitCallHooks();
+    MSGPInitInAppCallHooks();
     MSGPInitCallRecordingHooks();
     MSGPInitReadReceiptHooks();
     MSGPInitScreenshotHooks();
+    MSGPInitInstantHooks();
     MSGPInitLinkHooks();
     MSGPInitNotificationHooks();
     MSGPInitMessagesHooks();
+    MSGPInitFontHooks();
 }
 
 // What the tweak itself costs at launch, so a slow start can be attributed
