@@ -1,6 +1,5 @@
-// Records messages as their rows render so a deleted message of any content type
-// can be rebuilt (anti-revoke) and an edited one can list its versions. One plist
-// per account (keyed by the logged-in viewerId) in the shared App-Group container.
+// Records messages as their rows render so a deleted message can be rebuilt
+// (anti-revoke) and an edited one listed. One plist per account in the container.
 
 #import <Foundation/Foundation.h>
 
@@ -30,8 +29,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)registerAlias:(NSString *)alias canonical:(NSString *)canonical;
 
-// Session-only snapshot of a message's live content objects (attachments,
-// reactions, edit-history array, routing type), kept once per field.
+// Session-only snapshot of a message's live content objects, kept once per field.
 - (void)snapshotValue:(nullable id)value field:(NSString *)field key:(NSString *)key;
 - (nullable id)snapshotValueForField:(NSString *)field key:(NSString *)key;
 - (BOOL)hasSnapshotKey:(NSString *)key;
@@ -39,6 +37,21 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSString *)originalForKey:(NSString *)key;
 - (void)markDeletedKey:(NSString *)key;
 - (BOOL)isDeletedKey:(NSString *)key;
+
+- (BOOL)hasMediaForKey:(NSString *)key;                   // disk-backed, survives restart
+- (nullable NSString *)mediaPathForKey:(NSString *)key;   // absolute file path, nil if gone
+- (nullable NSString *)mediaTypeForKey:(NSString *)key;   // "photo" | "video" | "voice"
+
+- (void)archiveMediaForKey:(NSString *)key   // copies/downloads off-thread, deduped
+                      type:(NSString *)type
+                 extension:(NSString *)extension
+                 localPath:(nullable NSString *)localPath
+                 remoteURL:(nullable NSString *)remoteURL;
+
+- (void)clearAll;
+
+/// Folds the notification-service extension's background captures into the store.
+- (void)ingestPendingCaptures;
 
 /// Every version oldest first (original first, current last); empty when none.
 - (NSArray<MSGPEditEntry *> *)versionsForKey:(NSString *)key;

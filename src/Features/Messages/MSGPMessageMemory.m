@@ -9,6 +9,8 @@
 static NSString *const kLegacySuite = @"com.shajon.msgplus";
 static NSString *const kEditsKey = @"msgpHistoryEdits";          // dict: key -> [ {text,ts} ]
 static NSString *const kOriginalsKey = @"msgpHistoryOriginals";  // dict: key -> text
+static NSString *const kMediaKey = @"msgpMedia";                 // dict: key -> {type,file}
+static NSString *const kMediaDir = @"MSGPMedia";                 // media subdir, per account
 static NSString *const kMetaKey = @"meta";
 static NSString *const kAccountUidKey = @"account_uid";
 static NSString *const kSchemaKey = @"schema_version";
@@ -19,6 +21,7 @@ static const NSUInteger kMaxVersionsPerKey = 12;
 static const NSUInteger kMaxKeys = 500;
 static const NSUInteger kMaxOriginals = 1500;
 static const NSUInteger kMaxPersistOriginals = 1000;
+static const NSUInteger kMaxMediaFiles = 300;   // newest kept; oldest files evicted
 
 @implementation MSGPEditEntry
 @end
@@ -43,6 +46,13 @@ static const NSUInteger kMaxPersistOriginals = 1000;
     // Originals persisted so keep-deleted survives an app restart.
     NSMutableDictionary<NSString *, NSString *> *_originalsPersist;
     NSMutableArray<NSString *> *_originalsPersistOrder;
+
+    // Disk-backed media index: key -> {type,file}; bytes under the account's
+    // media dir. _inFlightMedia dedups overlapping copy/download requests.
+    NSMutableDictionary<NSString *, NSDictionary *> *_media;
+    NSMutableArray<NSString *> *_mediaOrder;
+    NSMutableSet<NSString *> *_inFlightMedia;
+    NSURLSession *_mediaSession;
 
     NSString *_storePath;
     NSString *_currentUid;   // the account the in-memory maps belong to
@@ -72,6 +82,11 @@ static const NSUInteger kMaxPersistOriginals = 1000;
         _editOrder = [NSMutableArray array];
         _originalsPersist = [NSMutableDictionary dictionary];
         _originalsPersistOrder = [NSMutableArray array];
+        _media = [NSMutableDictionary dictionary];
+        _mediaOrder = [NSMutableArray array];
+        _inFlightMedia = [NSMutableSet set];
+        _mediaSession = [NSURLSession sessionWithConfiguration:
+            NSURLSessionConfiguration.ephemeralSessionConfiguration];
         _writeQueue = dispatch_queue_create("com.shajon.msgplus.editstore", DISPATCH_QUEUE_SERIAL);
     }
     return self;
@@ -98,6 +113,15 @@ static const NSUInteger kMaxPersistOriginals = 1000;
             [NSString stringWithFormat:@"%@%@.plist", kStoreFilePrefix, uid]];
 }
 
++ (NSString *)mediaDirForUid:(NSString *)uid {
+    NSString *base = [self containerDirectory];
+    if (!base.length || !uid.length) return nil;
+    NSString *dir = [[base stringByAppendingPathComponent:kMediaDir] stringByAppendingPathComponent:uid];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir
+                            withIntermediateDirectories:YES attributes:nil error:nil];
+    return dir;
+}
+
 // Switches the in-memory store to the active account's file, so one account's
 // history never shows in or merges with another's. Cheap when unchanged.
 - (void)setActiveAccountUid:(long long)uid {
@@ -110,8 +134,17 @@ static const NSUInteger kMaxPersistOriginals = 1000;
     _currentUid = u;
     _storePath = [[self class] storePathForUid:u];
     [self loadStoreLocked];
+    [self ingestPendingLocked];   // fold in anything the NSE captured while backgrounded
     os_unfair_lock_unlock(&_lock);
     MSGPDiag(@"history", @"active account uid=%@ file=%@", u, _storePath.lastPathComponent ?: @"(none)");
+}
+
+// Shared with the notification-service extension: it appends captures here, the app
+// folds them in. One file for all accounts (messageId is globally unique), in the
+// same App-Group container the stores live in.
++ (NSString *)pendingCapturesPath {
+    NSString *dir = [self containerDirectory];
+    return dir.length ? [dir stringByAppendingPathComponent:@"MSGPPendingCaptures.plist"] : nil;
 }
 
 - (NSString *)currentAccountUid {
@@ -128,6 +161,8 @@ static const NSUInteger kMaxPersistOriginals = 1000;
     [_snap removeAllObjects]; [_snapOrder removeAllObjects];
     [_edits removeAllObjects]; [_editOrder removeAllObjects];
     [_originalsPersist removeAllObjects]; [_originalsPersistOrder removeAllObjects];
+    [_media removeAllObjects]; [_mediaOrder removeAllObjects];
+    [_inFlightMedia removeAllObjects];
 }
 
 // Caller holds _lock. Loads the active account's file, migrating the pre
@@ -165,13 +200,21 @@ static const NSUInteger kMaxPersistOriginals = 1000;
             [_originalsPersistOrder addObject:key];
         }
     }
+    NSDictionary *media = root[kMediaKey];
+    for (NSString *key in media) {
+        if ([media[key] isKindOfClass:NSDictionary.class] && !_media[key]) {
+            _media[key] = media[key];
+            [_mediaOrder addObject:key];
+        }
+    }
 }
 
 // Caller holds _lock. Synchronous write of the active account's file.
 - (void)writeStoreLocked {
     if (!_storePath.length) return;
     NSDictionary *root = @{ kMetaKey : @{ kAccountUidKey : _currentUid ?: @"", kSchemaKey : kSchemaVersion },
-                            kEditsKey : [_edits copy], kOriginalsKey : [_originalsPersist copy] };
+                            kEditsKey : [_edits copy], kOriginalsKey : [_originalsPersist copy],
+                            kMediaKey : [_media copy] };
     [root writeToFile:_storePath atomically:YES];
 }
 
@@ -254,7 +297,8 @@ static const NSUInteger kMaxPersistOriginals = 1000;
         os_unfair_lock_lock(&self->_lock);
         NSString *path = self->_storePath;
         NSDictionary *root = @{ kMetaKey : @{ kAccountUidKey : self->_currentUid ?: @"", kSchemaKey : kSchemaVersion },
-                                kEditsKey : [self->_edits copy], kOriginalsKey : [self->_originalsPersist copy] };
+                                kEditsKey : [self->_edits copy], kOriginalsKey : [self->_originalsPersist copy],
+                                kMediaKey : [self->_media copy] };
         self->_writePending = NO;
         os_unfair_lock_unlock(&self->_lock);
         BOOL ok = path.length && [root writeToFile:path atomically:YES];
@@ -323,6 +367,60 @@ static const NSUInteger kMaxPersistOriginals = 1000;
     return d;
 }
 
+- (void)clearAll {
+    os_unfair_lock_lock(&_lock);
+    NSString *mediaDir = _currentUid.length ? [[self class] mediaDirForUid:_currentUid] : nil;
+    [self clearMapsLocked];
+    [self writeStoreLocked];   // persist the now-empty maps over the account's file
+    MSGPDiag(@"history", @"archive cleared for uid=%@", _currentUid ?: @"(none)");
+    os_unfair_lock_unlock(&_lock);
+    if (mediaDir.length) [NSFileManager.defaultManager removeItemAtPath:mediaDir error:nil];
+}
+
+// Caller holds _lock. Folds the NSE's pending captures into the active account as
+// originals, keyed by messageId. The file is left in place (not per-account), so
+// each account that opens picks up its own; recordKey-style dedup keeps re-ingest
+// cheap and idempotent.
+- (void)ingestPendingLocked {
+    if (!_currentUid) return;
+    NSString *path = [[self class] pendingCapturesPath];
+    NSArray *pending = path.length ? [NSArray arrayWithContentsOfFile:path] : nil;
+    if (![pending isKindOfClass:NSArray.class] || !pending.count) return;
+    NSUInteger added = 0;
+    for (NSDictionary *entry in pending) {
+        if (![entry isKindOfClass:NSDictionary.class]) continue;
+        NSString *key = entry[@"k"], *text = entry[@"t"];
+        if (![key isKindOfClass:NSString.class] || ![text isKindOfClass:NSString.class] || !text.length) continue;
+        key = [self canonicalLocked:key];
+        if (_originalByKey[key]) continue;
+        _originalByKey[key] = text;
+        [_originalOrder addObject:key];
+        while (_originalOrder.count > kMaxOriginals) {
+            [_originalByKey removeObjectForKey:_originalOrder.firstObject];
+            [_originalOrder removeObjectAtIndex:0];
+        }
+        if (!_originalsPersist[key]) {
+            _originalsPersist[key] = text;
+            [_originalsPersistOrder addObject:key];
+            while (_originalsPersistOrder.count > kMaxPersistOriginals) {
+                [_originalsPersist removeObjectForKey:_originalsPersistOrder.firstObject];
+                [_originalsPersistOrder removeObjectAtIndex:0];
+            }
+        }
+        added++;
+    }
+    if (added) {
+        [self scheduleWriteLocked];
+        MSGPDiag(@"history", @"ingested %lu pending captures", (unsigned long)added);
+    }
+}
+
+- (void)ingestPendingCaptures {
+    os_unfair_lock_lock(&_lock);
+    [self ingestPendingLocked];
+    os_unfair_lock_unlock(&_lock);
+}
+
 - (NSArray<MSGPEditEntry *> *)versionsForKey:(NSString *)key {
     if (!key.length) return @[];
     os_unfair_lock_lock(&_lock);
@@ -374,6 +472,108 @@ static const NSUInteger kMaxPersistOriginals = 1000;
                _originalsPersist[key].length > 0 || _edits[key].count > 0;
     os_unfair_lock_unlock(&_lock);
     return has;
+}
+
+#pragma mark - Media archive (disk, survives restart)
+
+// A message key is used as a filename; keep only characters a path tolerates.
+static NSString *MSGPSafeName(NSString *key) {
+    NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+        @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"] invertedSet];
+    return [[key componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@"_"];
+}
+
+// Caller holds _lock. Evicts the oldest media files past the cap.
+- (void)enforceMediaCapLocked:(NSString *)dir {
+    while (_mediaOrder.count > kMaxMediaFiles) {
+        NSString *old = _mediaOrder.firstObject;
+        NSString *file = _media[old][@"file"];
+        if (file.length) [NSFileManager.defaultManager
+            removeItemAtPath:[dir stringByAppendingPathComponent:file] error:nil];
+        [_media removeObjectForKey:old];
+        [_mediaOrder removeObjectAtIndex:0];
+    }
+}
+
+- (BOOL)hasMediaForKey:(NSString *)key {
+    return [self mediaPathForKey:key].length > 0;
+}
+
+- (NSString *)mediaPathForKey:(NSString *)key {
+    if (!key.length) return nil;
+    os_unfair_lock_lock(&_lock);
+    NSString *uid = _currentUid;
+    NSString *file = _media[[self canonicalLocked:key]][@"file"];
+    os_unfair_lock_unlock(&_lock);
+    if (!file.length || !uid.length) return nil;
+    NSString *path = [[[self class] mediaDirForUid:uid] stringByAppendingPathComponent:file];
+    return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : nil;
+}
+
+- (NSString *)mediaTypeForKey:(NSString *)key {
+    if (!key.length) return nil;
+    os_unfair_lock_lock(&_lock);
+    NSString *type = _media[[self canonicalLocked:key]][@"type"];
+    os_unfair_lock_unlock(&_lock);
+    return type;
+}
+
+- (void)archiveMediaForKey:(NSString *)key
+                      type:(NSString *)type
+                 extension:(NSString *)extension
+                 localPath:(NSString *)localPath
+                 remoteURL:(NSString *)remoteURL {
+    if (!key.length || !type.length) return;
+    os_unfair_lock_lock(&_lock);
+    key = [self canonicalLocked:key];
+    NSString *uid = _currentUid;
+    if (_media[key] || [_inFlightMedia containsObject:key] || !uid.length) {
+        os_unfair_lock_unlock(&_lock);
+        return;
+    }
+    [_inFlightMedia addObject:key];
+    os_unfair_lock_unlock(&_lock);
+
+    NSString *dir = [[self class] mediaDirForUid:uid];
+    NSString *file = [NSString stringWithFormat:@"%@.%@", MSGPSafeName(key), extension.length ? extension : @"dat"];
+    NSString *dest = [dir stringByAppendingPathComponent:file];
+
+    void (^finish)(BOOL) = ^(BOOL ok) {
+        os_unfair_lock_lock(&self->_lock);
+        [self->_inFlightMedia removeObject:key];
+        BOOL keep = ok && [uid isEqualToString:self->_currentUid];
+        if (keep) {
+            self->_media[key] = @{ @"type" : type, @"file" : file };
+            [self->_mediaOrder addObject:key];
+            [self enforceMediaCapLocked:dir];
+            [self scheduleWriteLocked];
+        }
+        os_unfair_lock_unlock(&self->_lock);
+        if (!keep) [NSFileManager.defaultManager removeItemAtPath:dest error:nil];
+        MSGPDiag(@"history", @"media %@ key=%@ (%@)", type, key, keep ? @"saved" : @"dropped");
+    };
+
+    NSString *lp = localPath;
+    if ([lp hasPrefix:@"file:"]) lp = [NSURL URLWithString:lp].path;
+    if (lp.length && [NSFileManager.defaultManager fileExistsAtPath:lp]) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [NSFileManager.defaultManager removeItemAtPath:dest error:nil];
+            finish([NSFileManager.defaultManager copyItemAtPath:lp toPath:dest error:nil]);
+        });
+        return;
+    }
+    NSURL *remote = remoteURL.length ? [NSURL URLWithString:remoteURL] : nil;
+    if (!remote) { finish(NO); return; }
+    [[_mediaSession downloadTaskWithURL:remote
+        completionHandler:^(NSURL *tmp, NSURLResponse *resp, NSError *err) {
+            BOOL ok = NO;
+            if (tmp && !err) {
+                [NSFileManager.defaultManager removeItemAtPath:dest error:nil];
+                ok = [NSFileManager.defaultManager moveItemAtURL:tmp
+                    toURL:[NSURL fileURLWithPath:dest] error:nil];
+            }
+            finish(ok);
+        }] resume];
 }
 
 #pragma mark - Export / import

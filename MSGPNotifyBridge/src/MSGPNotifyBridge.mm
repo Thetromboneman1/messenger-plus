@@ -129,6 +129,28 @@ static void msgpWarmSharedContainer(void) {
 
 @end
 
+// Records a resolved message (identifier == the store's stable messageId) to a
+// shared App-Group file, so the app can restore it if it is later unsent while
+// closed. The app ignores a text capture on a message with an attachment, so a
+// media placeholder here never replaces real media.
+static void msgpRecordPendingCapture(NSString *key, NSString *text) {
+	if (!key.length || !text.length) {
+		return;
+	}
+	NSURL *container = [NSFileManager.defaultManager
+	    containerURLForSecurityApplicationGroupIdentifier:@"group.com.facebook.Messenger"];
+	if (!container) {
+		return;
+	}
+	NSString *path = [container.path stringByAppendingPathComponent:@"MSGPPendingCaptures.plist"];
+	NSMutableArray *list = [[NSArray arrayWithContentsOfFile:path] mutableCopy] ?: [NSMutableArray array];
+	[list addObject:@{ @"k" : key, @"t" : text }];
+	while (list.count > 300) {
+		[list removeObjectAtIndex:0];
+	}
+	[list writeToFile:path atomically:YES];
+}
+
 // Donor for the extension's principal class (FBNotificationService, read from
 // Info.plist at install): plain objc swizzling, to match the rest of this dylib.
 @interface MSGPBridgeNotificationService : NSObject
@@ -157,6 +179,11 @@ static void msgpWarmSharedContainer(void) {
 		MSGPDiag(@"notify", @"NSE RESULT id=%@ after %.2fs: title='%@' body='%@'", identifier,
 		         -start.timeIntervalSinceNow, finalContent.title, finalContent.body);
 #endif
+		// A resolved message has a sender title and a body; an unsent/system notice
+		// has a null title. Keep it so a later unsend can be undone while closed.
+		if (finalContent.title.length && finalContent.body.length) {
+			msgpRecordPendingCapture(identifier, finalContent.body);
+		}
 		// Emptied content is Messenger asking iOS to hide this push, which only
 		// the filtering entitlement can honour: iOS shows the push's own text
 		// instead. Hand back a silent copy of that text, then take it down.
