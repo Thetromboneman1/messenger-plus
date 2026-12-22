@@ -4,7 +4,7 @@
 
   <p>
     <strong>The ultimate privacy and enhancement tweak for the Messenger iOS app.</strong><br>
-    <em>Watch stories anonymously, reopen "view once" media, upload photos in HD, hide tabs and Meta surfaces, restyle the tab bar with real iOS 26 liquid glass, and more.</em>
+    <em>Record calls, keep deleted and unsent messages, watch stories anonymously, reopen "view once" media, upload photos in HD, hide tabs and Meta surfaces, restyle the tab bar with real iOS 26 liquid glass, and more.</em>
   </p>
 
   <p>
@@ -26,31 +26,40 @@
     </tr>
   </thead>
   <tbody>
-    <tr><td nowrap rowspan="2">🎨 <b>Appearance</b></td><td>Alternate app icons</td></tr>
+    <tr><td nowrap rowspan="3">🎨 <b>Appearance</b></td><td>Alternate app icons</td></tr>
     <tr><td>Tab bar material: real iOS 26 <b>Liquid Glass</b>, a <b>Black</b> look with a grey border, or Messenger's own (glass falls back to black below iOS 26)</td></tr>
+    <tr><td><b>Custom fonts</b>: a custom font face and a text scale for the app</td></tr>
+    <tr><td nowrap rowspan="2">💬 <b>Messages</b></td><td><b>Keep deleted and unsent messages</b>: keep the text and media the other person deletes or unsends, with a trash mark, clear and export; messages that arrive while the app is closed are captured from the notification service</td></tr>
+    <tr><td><b>Edit history</b>: mark an edited message and open its versions as a tree with a word diff</td></tr>
+    <tr><td nowrap rowspan="2">📞 <b>Calls</b></td><td><b>Call recording</b>: record voice and video calls with an in-call glass control; saved to a Photos album and exportable to Files</td></tr>
+    <tr><td><b>In-app calls</b>: run answered calls in-app so recording can reach them</td></tr>
     <tr><td nowrap rowspan="4">🖼️ <b>Media</b></td><td>Always upload photos in <b>HD</b></td></tr>
     <tr><td><b>Unlimited View Once</b>: reopen "view once" photos and videos as often as you like</td></tr>
     <tr><td>Long-press any photo or video to save it to Photos, however it was sent</td></tr>
     <tr><td>Save the <b>original file</b> rather than the copy drawn on screen</td></tr>
     <tr><td nowrap rowspan="4">🔒 <b>Privacy</b></td><td><b>No screenshot detection</b>: never report a screenshot, in normal and disappearing-message chats</td></tr>
-    <tr><td>Show "view once" media in screenshots and screen recordings</td></tr>
+    <tr><td>Show <b>"view once" media and Instants</b> in screenshots and screen recordings</td></tr>
     <tr><td><b>Read chats anonymously</b>: open a thread without sending a read receipt</td></tr>
     <tr><td><b>Call confirmation</b>: a stray tap on the call buttons asks before it dials</td></tr>
     <tr><td nowrap rowspan="4">📖 <b>Stories</b></td><td><b>Watch anonymously</b>: view stories without sending a seen receipt</td></tr>
     <tr><td>Hide the reply bar in the story viewer</td></tr>
     <tr><td>Disable auto-advance, and loop story videos</td></tr>
     <tr><td>Mark a story as seen on demand, from an eye button in the viewer</td></tr>
-    <tr><td nowrap rowspan="4">🧭 <b>Navigation</b></td><td>Hide the floating <b>Meta AI</b> button</td></tr>
+    <tr><td nowrap rowspan="6">🧭 <b>Navigation</b></td><td>Hide the floating <b>Meta AI</b> button</td></tr>
     <tr><td>Hide the "Also from Meta" cross-promotion section in the menu</td></tr>
     <tr><td>Hide the <b>People</b> and <b>Notifications</b> tabs, with the remaining tabs re-spaced</td></tr>
+    <tr><td>Hide the <b>People You May Know</b> strip from the chat list</td></tr>
+    <tr><td>Hide the <b>Instants</b> entry points</td></tr>
     <tr><td>A Messenger Plus shortcut row in the menu that opens the settings</td></tr>
     <tr><td nowrap rowspan="2">🔗 <b>Links</b></td><td>Open external links in Safari instead of the in-app browser, with no leave prompt</td></tr>
     <tr><td>Facebook links reopen in the Facebook app</td></tr>
     <tr><td nowrap>🧹 <b>Cache</b></td><td>Scheduled automatic cache cleanup (every 12h, 24h, or off) and a manual sweep, run safely at startup</td></tr>
     <tr><td nowrap>👑 <b>Subscriber Features</b></td><td>Preview Meta's paid subscriber features without subscribing; off by default, behind a warning</td></tr>
     <tr><td nowrap>🔔 <b>Updates</b></td><td>In-app update checker with changelog and one-tap download, checked automatically on launch</td></tr>
-    <tr><td nowrap rowspan="2">⚙️ <b>General</b></td><td>In-tweak UI language independent of the system, a welcome screen, and reset to defaults</td></tr>
+    <tr><td nowrap rowspan="4">⚙️ <b>General</b></td><td>In-tweak UI language independent of the system, a welcome screen, and reset to defaults</td></tr>
     <tr><td>Search every setting from a field that floats over the list</td></tr>
+    <tr><td><b>Notification diagnostics</b>: a page explaining why a push might arrive without its text, with a JSON export</td></tr>
+    <tr><td>Keep the diagnostic log across app launches</td></tr>
   </tbody>
 </table>
 
