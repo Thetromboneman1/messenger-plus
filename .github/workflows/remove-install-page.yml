@@ -1,0 +1,58 @@
+name: Remove the Messenger install page
+
+# Deletes the messenger-plus-ota worker and everything made only for it (Access
+# app, KV namespace, 1Password item). Installed apps keep working, and the next
+# "Sign Messenger" run creates a new page. Start it by pushing a change to
+# .github/cloud-requests/remove-install-page.json on any branch but main.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/remove-install-page.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-messenger
+  cancel-in-progress: false
+
+jobs:
+  remove:
+    name: Remove the install page
+    if: github.repository == 'Thetromboneman1/messenger-plus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+    steps:
+      - name: Require the 1Password service account token
+        run: |
+          if [[ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]]; then
+            echo "::error title=Missing OP_CLOUD_SIGNING_TOKEN::Add the 1Password service account token as the repository secret OP_CLOUD_SIGNING_TOKEN."
+            exit 1
+          fi
+
+      - name: Check out signing scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Install 1Password CLI and Python crypto
+        env:
+          OP_VERSION: 2.30.3
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/op.zip" \
+            "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip"
+          unzip -q -o "$RUNNER_TEMP/op.zip" op -d "$RUNNER_TEMP/bin"
+          python3 -m venv "$RUNNER_TEMP/cloud-venv"
+          "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Remove the install page
+        run: python cloud/install_page.py remove
