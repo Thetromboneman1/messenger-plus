@@ -1,7 +1,7 @@
-// messenger-plus-ota: over-the-air install page for Messenger Plus.
+// Over-the-air install page (messenger-plus-ota, facebook-plus-ota).
 //
 // Deployed and fed by cloud/install_page.py from the "Sign Messenger"
-// workflow. Same design as the facebook-ota worker:
+// and "Sign Facebook" workflows. Same design as the facebook-ota worker:
 //   GET  /install                      the install page; Cloudflare Access must
 //                                      have signed the visitor in (checked here
 //                                      too, not just at the edge)
@@ -15,7 +15,7 @@
 // while a new build uploads keeps reading the old one. Publishing a build
 // deletes the chunks of the build it replaces.
 //
-// Bindings: KV (namespace), APPS ("messenger"), TOKEN_SHA (sha256 of the upload
+// Bindings: KV (namespace), APPS (app slots), PAGE_NAME, TOKEN_SHA (sha256 of the upload
 // token), TEAM (https://<team>.cloudflareaccess.com), AUD (Access app aud).
 
 const enc = new TextEncoder();
@@ -174,7 +174,7 @@ async function page(req, env, base) {
       + (when ? "<br>Built " + esc(when) : "") + (meta.note ? "<br>" + esc(meta.note) : "")
       + '</p><a href="' + link + '">Install ' + esc(meta.title || slug) + "</a></section>";
   }
-  const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Messenger Plus</title>'
+  const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install ' + esc(env.PAGE_NAME || "app") + '</title>'
     + "<style>body{font:17px -apple-system,system-ui;margin:0;padding:32px 16px;text-align:center;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#000;color:#eee}}section{margin:0 auto 36px;max-width:420px}h2{margin-bottom:4px}a{display:inline-block;margin-top:12px;padding:14px 28px;border-radius:12px;background:#0a7cff;color:#fff;text-decoration:none;font-weight:600}p{color:#888;margin:4px 0}</style>"
     + (rows || "<p>Nothing uploaded yet.</p>") + "<p>Installs over the existing app and keeps its data.<br>Buttons work for 2 hours; reload the page for fresh ones.</p>";
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });

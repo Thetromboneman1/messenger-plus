@@ -1,0 +1,113 @@
+name: Sign Facebook
+
+# Signs an already-injected Facebook Plus IPA with this account's own Apple
+# Development certificate and publishes it to a private install page
+# (facebook-plus-ota, behind Cloudflare Access).
+#
+# Start it by pushing a change to .github/cloud-requests/sign-facebook.json on
+# any branch but main. The IPA link never enters this public repo or its logs:
+# the request carries it encrypted ("url_sealed", see cloud/sealed_link.py), and
+# "sha256" pins the exact file. The IPA is never uploaded as an artifact or release.
+#
+# Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
+# account token for the "Apollo Cloud" vault).
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/sign-facebook.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-facebook
+  cancel-in-progress: true
+
+jobs:
+  sign-and-publish:
+    name: Sign and publish install page
+    if: github.repository == 'Thetromboneman1/messenger-plus'
+    # Linux, not macOS: Mac runners can be out of capacity, and rcodesign signs
+    # without one. cloud/check_signed.py verifies the result.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+      OTA_WORKER: facebook-plus-ota
+      OTA_SLUG: facebook
+      OTA_TITLE: Facebook
+      OTA_PAGE_NAME: Facebook Plus
+    steps:
+      - name: Require the 1Password service account token
+        run: |
+          if [[ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]]; then
+            echo "::error title=Missing OP_CLOUD_SIGNING_TOKEN::Add the 1Password service account token as the repository secret OP_CLOUD_SIGNING_TOKEN."
+            exit 1
+          fi
+
+      - name: Check out signing scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Install 1Password CLI, rcodesign and Python crypto
+        env:
+          OP_VERSION: 2.30.3
+          RCODESIGN_VERSION: 0.29.0
+          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/op.zip" \
+            "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip"
+          unzip -q -o "$RUNNER_TEMP/op.zip" op -d "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rcodesign.tgz" \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${RCODESIGN_VERSION}/apple-codesign-${RCODESIGN_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "$RCODESIGN_SHA256  $RUNNER_TEMP/rcodesign.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/rcodesign.tgz" -C "$RUNNER_TEMP/bin" --strip-components=1
+          python3 -m venv "$RUNNER_TEMP/cloud-venv"
+          "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Download the IPA
+        run: |
+          set -euo pipefail
+          REQ=.github/cloud-requests/sign-facebook.json
+          field() { python -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$REQ" "$1"; }
+          python cloud/sealed_link.py open --sealed "$(field url_sealed)" --out "$RUNNER_TEMP/link.txt"
+          python cloud/fetch_ipa.py --url-file "$RUNNER_TEMP/link.txt" --out "$RUNNER_TEMP/unsigned/unsigned.ipa"
+          echo "$(field sha256)  $RUNNER_TEMP/unsigned/unsigned.ipa" | sha256sum -c - >/dev/null || {
+            echo "::error title=Download IPA::The file behind the link isn't the one in the request (SHA-256 differs)."
+            exit 1
+          }
+
+      - name: Get the certificate and profile
+        run: python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
+
+      - name: Sign the IPA
+        run: |
+          python cloud/sign_linux.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" \
+            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa"
+
+      - name: Check the signed IPA
+        run: python cloud/check_signed.py "$RUNNER_TEMP/signed.ipa" --apple
+
+      - name: Publish to the install page
+        run: |
+          set -euo pipefail
+          NOTE="$(python -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("note",""))[:160])' .github/cloud-requests/sign-facebook.json)"
+          python cloud/install_page.py publish \
+            --ipa "$RUNNER_TEMP/signed.ipa" \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$NOTE" \
+            --url-file "$RUNNER_TEMP/install-url.txt"
+          echo "**Install page:** $(cat "$RUNNER_TEMP/install-url.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed.ipa" "$RUNNER_TEMP/link.txt"
