@@ -1,4 +1,4 @@
-name: Remove the Messenger install page
+name: Remove the Facebook install page
 
 # Deletes the messenger-plus-ota worker and everything made only for it (Access
 # app, KV namespace, 1Password item). Installed apps keep working, and the next
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sign-messenger
+  group: sign-facebook
   cancel-in-progress: false
 
 jobs:
@@ -26,6 +26,7 @@ jobs:
     env:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
       APOLLO_CLOUD_VAULT: Apollo Cloud
+      OTA_WORKER: facebook-plus-ota
     steps:
       - name: Require the 1Password service account token
         run: |
