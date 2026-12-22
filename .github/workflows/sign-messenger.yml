@@ -1,0 +1,133 @@
+name: Sign Messenger
+
+# Signs an already-injected Messenger Plus IPA with this account's own Apple
+# Development certificate and publishes it to a private install page
+# (messenger-plus-ota, behind Cloudflare Access).
+#
+# Start it by pushing a change to .github/cloud-requests/sign-messenger.json on
+# any branch but main. The IPA link never enters this public repo or its logs:
+# the request carries it encrypted ("url_sealed", see cloud/sealed_link.py), and
+# "sha256" pins the exact file. The IPA is never uploaded as an artifact or release.
+#
+# Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
+# account token for the "Apollo Cloud" vault).
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/sign-messenger.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-messenger
+  cancel-in-progress: false
+
+jobs:
+  sign-and-publish:
+    name: Sign and publish install page
+    if: github.repository == 'Thetromboneman1/messenger-plus'
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+    steps:
+      - name: Require the 1Password service account token
+        run: |
+          if [[ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]]; then
+            echo "::error title=Missing OP_CLOUD_SIGNING_TOKEN::Add the 1Password service account token as the repository secret OP_CLOUD_SIGNING_TOKEN."
+            exit 1
+          fi
+
+      - name: Check out signing scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Install 1Password CLI and Python crypto
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install --cask 1password-cli
+          op --version
+          python3 -m venv "$RUNNER_TEMP/cloud-venv"
+          "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Download the IPA
+        run: |
+          set -euo pipefail
+          REQ=.github/cloud-requests/sign-messenger.json
+          field() { python -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$REQ" "$1"; }
+          python cloud/sealed_link.py open --sealed "$(field url_sealed)" --out "$RUNNER_TEMP/link.txt"
+          python cloud/fetch_ipa.py --url-file "$RUNNER_TEMP/link.txt" --out "$RUNNER_TEMP/unsigned/unsigned.ipa"
+          echo "$(field sha256)  $RUNNER_TEMP/unsigned/unsigned.ipa" | shasum -a 256 -c - >/dev/null || {
+            echo "::error title=Download IPA::The file behind the link isn't the one in the request (SHA-256 differs)."
+            exit 1
+          }
+
+      - name: Get the certificate and profile
+        run: python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
+
+      - name: Sign the IPA
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/signing"
+          P12_PASSWORD="$(cat "$S/signing.p12.password")"
+          echo "::add-mask::$P12_PASSWORD"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
+          security import "$S/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          existing=$(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$KEYCHAIN" $existing
+          IDENTITY="$(tr -d '[:space:]' < "$S/identity.txt")"
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "$IDENTITY" || {
+            echo "::error title=Signing identity missing::The certificate did not import as a usable codesigning identity."
+            exit 1
+          }
+          bash cloud/resign-ipa-codesign.sh "$RUNNER_TEMP/unsigned/unsigned.ipa" "$IDENTITY" \
+            --profile "$S/profile.mobileprovision" -o "$RUNNER_TEMP/signed.ipa"
+
+      - name: Check the signed IPA
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/check"
+          unzip -q "$RUNNER_TEMP/signed.ipa" -d "$RUNNER_TEMP/check"
+          APP="$(echo "$RUNNER_TEMP"/check/Payload/*.app)"
+          codesign --verify --deep --strict "$APP"
+          for bundle in "$APP" "$APP"/PlugIns/*.appex; do
+            test -f "$bundle/embedded.mobileprovision"
+            codesign --verify --strict "$bundle"
+          done
+          test -f "$APP/Frameworks/MessengerPlus.dylib"
+          echo "App and $(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' | wc -l | tr -d ' ') extensions are signed and have a profile."
+
+      - name: Publish to the install page
+        run: |
+          set -euo pipefail
+          NOTE="$(python -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("note",""))[:160])' .github/cloud-requests/sign-messenger.json)"
+          python cloud/install_page.py publish \
+            --ipa "$RUNNER_TEMP/signed.ipa" \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$NOTE" \
+            --url-file "$RUNNER_TEMP/install-url.txt"
+          echo "**Install page:** $(cat "$RUNNER_TEMP/install-url.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/wwdr.cer" "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed.ipa" \
+            "$RUNNER_TEMP/check" "$RUNNER_TEMP/link.txt"
