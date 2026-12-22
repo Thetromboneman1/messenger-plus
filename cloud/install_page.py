@@ -378,6 +378,44 @@ def publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def remove(args: argparse.Namespace) -> int:
+    """Delete this install page only: worker, Access app, KV namespace and 1Password item, by exact name."""
+    vault = Vault(args.vault)
+    cf = Cloudflare(load_token(vault))
+    account = pick_account(cf)
+    base = f"/accounts/{account}"
+    domain = f"{worker_host(cf, account)}/install"
+
+    def find() -> tuple[list, list, list, dict | None]:
+        return ([s for s in cf.call("GET", f"{base}/workers/scripts") or [] if s.get("id") == WORKER],
+                [a for a in cf.call("GET", f"{base}/access/apps?per_page=100") or [] if a.get("domain") == domain],
+                [n for n in cf.call("GET", f"{base}/storage/kv/namespaces?per_page=100") or []
+                 if n.get("title") == WORKER],
+                vault.get(STATE_ITEM))
+
+    workers, apps, spaces, item = find()
+    recorded = field_value(item, "kv_namespace_id") if item else None
+    if len(apps) > 1 or len(spaces) > 1 or (spaces and recorded and spaces[0]["id"] != recorded):
+        raise SetupError("What's on Cloudflare doesn't match this build's records. Nothing was deleted.")
+    for _ in workers:
+        cf.call("DELETE", f"{base}/workers/scripts/{WORKER}")
+        log(f"Deleted the {WORKER} worker.")
+    for app in apps:
+        cf.call("DELETE", f"{base}/access/apps/{app['id']}")
+        log(f"Deleted the Access app for {domain}.")
+    for space in spaces:
+        cf.call("DELETE", f"{base}/storage/kv/namespaces/{space['id']}")
+        log(f"Deleted the {WORKER} KV namespace.")
+    if item:
+        vault.delete(item["id"])
+        log(f"Deleted '{STATE_ITEM}' from 1Password.")
+    left = [name for name, found in zip(("worker", "Access app", "KV namespace", "1Password item"), find()) if found]
+    if left:
+        raise SetupError(f"Still there after deleting: {', '.join(left)}.")
+    log("Checked: nothing of this install page is left.")
+    return 0
+
+
 def slug_arg(value: str) -> str:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", value):
         raise argparse.ArgumentTypeError("use 1-32 lowercase letters, digits or dashes")
@@ -395,9 +433,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--url-file")
     p.add_argument("--slug", default=SLUG, type=slug_arg, help="install page slot (default: messenger)")
     p.add_argument("--title", default="Messenger", help="name shown on the install page")
+    r = sub.add_parser("remove", help="delete this install page and everything made for it")
+    r.add_argument("--vault", default=os.environ.get("APOLLO_CLOUD_VAULT", "Apollo Cloud"))
     args = parser.parse_args(argv)
     try:
-        return publish(args)
+        return remove(args) if args.command == "remove" else publish(args)
     except SetupError as error:
         print(f"::error title=Install page::{error}", flush=True)
         return 2
