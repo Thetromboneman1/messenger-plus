@@ -96,6 +96,14 @@ static NSURL *MSGPDeepLink(NSString *format, NSURL *target) {
 /// Note that both forms use the fb scheme, so -canOpenURL: cannot tell the two
 /// builds apart: only the absence of the app itself falls through.
 static void MSGPOpenInFacebook(NSURL *url) {
+    // fb.watch / fb.me / fb.gg are Facebook's own universal links: a raw https
+    // openURL routes them into the app (a non-app host falls to the browser); the
+    // bridge handles only facebook.com, and would drop the rest on the feed.
+    NSString *host = url.host.lowercaseString;
+    if (![host isEqualToString:@"facebook.com"] && ![host hasSuffix:@".facebook.com"]) {
+        MSGPOpenURL(url, nil);
+        return;
+    }
     MSGPOpenURL(MSGPDeepLink(@"fb://fbplusbridge?url=%@", url), ^(BOOL opened) {
         if (opened) return;
         MSGPOpenURL(MSGPDeepLink(@"fb://facewebmodal/f?href=%@", url), ^(BOOL fell) {
