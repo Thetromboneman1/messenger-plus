@@ -1,9 +1,10 @@
-name: Remove the Messenger install page
+name: Remove an install page
 
-# Deletes the messenger-plus-ota worker and everything made only for it (Access
-# app, KV namespace, 1Password item). Installed apps keep working, and the next
-# "Sign Messenger" run creates a new page. Start it by pushing a change to
+# Deletes one install worker and everything made only for it (Access app, KV
+# namespace, 1Password item). Installed apps keep working, and the app's next
+# signing run creates a new page. Start it by pushing a change to
 # .github/cloud-requests/remove-install-page.json on any branch but main.
+# "worker" in that file is messenger-plus-ota (the default) or facebook-plus-ota.
 
 on:
   push:
@@ -55,4 +56,12 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Remove the install page
-        run: python cloud/install_page.py remove
+        run: |
+          set -euo pipefail
+          OTA_WORKER="$(python -c 'import json; print(json.load(open(".github/cloud-requests/remove-install-page.json")).get("worker","messenger-plus-ota"))')"
+          case "$OTA_WORKER" in
+            messenger-plus-ota|facebook-plus-ota) ;;
+            *) echo "::error title=Remove the install page::Unknown worker."; exit 1 ;;
+          esac
+          export OTA_WORKER
+          python cloud/install_page.py remove
