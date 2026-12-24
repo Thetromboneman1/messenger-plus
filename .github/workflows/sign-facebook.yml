@@ -9,6 +9,10 @@ name: Sign Facebook
 # the request carries it encrypted ("url_sealed", see cloud/sealed_link.py), and
 # "sha256" pins the exact file. The IPA is never uploaded as an artifact or release.
 #
+# "tweak_commit" (optional) is a full Facebook-Plus commit. The tweak is built from
+# it, in a job without secrets, and replaces FacebookPlus.dylib in the IPA before
+# signing. Nothing else in the IPA changes. Leave it out to sign the IPA as it is.
+#
 # Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
 # account token for the "Apollo Cloud" vault).
 
@@ -25,8 +29,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-tweak:
+    name: Build the tweak
+    if: github.repository == 'Thetromboneman1/messenger-plus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.request.outputs.commit }}
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - name: Check out the request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Read the tweak commit
+        id: request
+        run: |
+          set -euo pipefail
+          COMMIT="$(python3 -c 'import json; print(json.load(open(".github/cloud-requests/sign-facebook.json")).get("tweak_commit",""))')"
+          if [[ -n "$COMMIT" && ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Build the tweak::tweak_commit must be a full 40-character commit."
+            exit 1
+          fi
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Check out Facebook-Plus
+        if: steps.request.outputs.commit != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Thetromboneman1/Facebook-Plus
+          ref: ${{ steps.request.outputs.commit }}
+          path: tweak
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Set up Theos
+        if: steps.request.outputs.commit != ''
+        uses: ./.github/actions/setup-theos
+
+      - name: Build
+        if: steps.request.outputs.commit != ''
+        run: |
+          set -euo pipefail
+          (cd tweak && python3 build.py --rootless --no-ipa)
+          dpkg-deb -x tweak/packages/*-rootless.deb unpacked
+          mkdir -p out
+          cp "$(find unpacked -name FacebookPlus.dylib)" out/
+          sha256sum out/FacebookPlus.dylib
+
+      - name: Hand the tweak to the signing job
+        if: steps.request.outputs.commit != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: facebook-plus-dylib
+          path: out/FacebookPlus.dylib
+          if-no-files-found: error
+          retention-days: 1
+
   sign-and-publish:
     name: Sign and publish install page
+    needs: build-tweak
     if: github.repository == 'Thetromboneman1/messenger-plus'
     # Linux, not macOS: Mac runners can be out of capacity, and rcodesign signs
     # without one. cloud/check_signed.py verifies the result.
@@ -84,6 +149,17 @@ jobs:
             echo "::error title=Download IPA::The file behind the link isn't the one in the request (SHA-256 differs)."
             exit 1
           }
+
+      - name: Get the built tweak
+        if: needs.build-tweak.outputs.commit != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: facebook-plus-dylib
+          path: ${{ runner.temp }}/tweak
+
+      - name: Put the built tweak in the IPA
+        if: needs.build-tweak.outputs.commit != ''
+        run: python cloud/replace_tweak.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --dylib "$RUNNER_TEMP/tweak/FacebookPlus.dylib"
 
       - name: Get the certificate and profile
         run: python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
