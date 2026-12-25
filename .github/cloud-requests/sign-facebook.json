@@ -1,7 +1,7 @@
 {
   "url_sealed": "v1.gpGmywKdztwTYtMzTPQa0De4mekMyx0DLC8FXL7cygfGB1R0-_BcWmH_Ym2q45aRq2PLB61k5oxUVQbC-XCG-WKoFON_AlecqaOPJLpg_qKsNu5p43bSCvDAmLnGM-kCGeiTn0lI_zvk2t4ZMC9y4iIWnwzj2US5yLxV0gpqMkigLvX2qJuIwqgp21uWgvE",
   "sha256": "5b6f7d6c26c9ec45d5eb3f2122311833fc83bba5e3090a49f4ab17d8e933433d",
-  "tweak_commit": "9e14cbeda7da43065c784b85d30117de0f83d263",
-  "note": "Facebook 591.0.0 with Facebook Plus: no more ads posing as Messenger comments",
-  "requested_at": "2026-12-24T19:30Z"
+  "tweak_commit": "762d9049d5a6efb58f0acda48c93569cc7518e0e",
+  "note": "Facebook 591.0.0 with Facebook Plus: no Messenger bar under Page photo posts",
+  "requested_at": "2026-12-25T13:47Z"
 }
