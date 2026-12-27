@@ -1,6 +1,7 @@
 {
   "url_sealed": "v1.ti_ijyDBUiSooRiEgrDktdwPVsSRTOFAIltTAAeU2AoGLxmyCAn_lQJJmqC4g2YVp9JEmeRlwM1o0iZ0FIPuV7h_b-B04GGQsZxAqX0OC8WpH8v3Z_kohyPVvOzkOn1wEiX7-bZvZZRio8lQPYtRcFL2BppYfWT0v7KnMuxJ2ikSj1_WVIgcLTjgKGy8dLQ",
   "sha256": "c2f222ed9107f16507ed84fc521724ddeb803ebaba806c6e1e51a89e4d67ae9d",
-  "note": "Facebook 591.0.0 with Facebook Plus: Dec 26 build",
-  "requested_at": "2026-12-26T21:28Z"
+  "tweak_commit": "56decc0df483d9cb7a45ade516633d83fca275b2",
+  "note": "Facebook 591.0.0 with Facebook Plus 1.1.6",
+  "requested_at": "2026-12-27T20:45Z"
 }
