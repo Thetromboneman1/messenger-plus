@@ -1,7 +1,7 @@
 {
   "url_sealed": "v1.m89gZUtoxBtA8HYl946jN23CYLsSi82rEfB09vVpCUr7zfO2zA7QdFwuzP4gWfWtBflej7wtv_O2UojRrK3QmwBeT_c0yw3Mn50TnpzQYpDdhZAEeEGHXQSOhWLWGKbQcwfvqI0Rt4yZwZfyYk7yULibDyawMHUETm4ekSl41Sbedn0TSknMgibjemJGgyw",
   "sha256": "9ded9992d0c613f67e241b7f4754e2929e9644c4060e0b292f14e6fa643581fd",
-  "tweak_commit": "4e8d7b06e1d962eb5036280f34160f276e1c727d",
-  "note": "Facebook 591.0.0 with Facebook Plus 1.1.6 + placeholder fixes (PR 51, second commit)",
-  "requested_at": "2026-12-27T21:53Z"
+  "tweak_commit": "773c8836b9dc8578011ca79a27553711bc25f19f",
+  "note": "Facebook 591.0.0 with Facebook Plus 1.1.6 + banner title, picture and tap (PR 51, third commit)",
+  "requested_at": "2026-12-27T22:12Z"
 }
