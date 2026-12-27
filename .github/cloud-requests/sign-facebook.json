@@ -1,6 +1,7 @@
 {
   "url_sealed": "v1.m89gZUtoxBtA8HYl946jN23CYLsSi82rEfB09vVpCUr7zfO2zA7QdFwuzP4gWfWtBflej7wtv_O2UojRrK3QmwBeT_c0yw3Mn50TnpzQYpDdhZAEeEGHXQSOhWLWGKbQcwfvqI0Rt4yZwZfyYk7yULibDyawMHUETm4ekSl41Sbedn0TSknMgibjemJGgyw",
   "sha256": "9ded9992d0c613f67e241b7f4754e2929e9644c4060e0b292f14e6fa643581fd",
-  "note": "Facebook 591.0.0 with Facebook Plus 1.1.6: Dec 27 build",
-  "requested_at": "2026-12-27T21:12Z"
+  "tweak_commit": "636ca9c698c94651aac308d294c1692e6f66fc1c",
+  "note": "Facebook 591.0.0 with Facebook Plus 1.1.6 + banners after leaving the app (PR 51)",
+  "requested_at": "2026-12-27T21:33Z"
 }
