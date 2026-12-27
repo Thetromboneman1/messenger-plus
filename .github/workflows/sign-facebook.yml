@@ -10,8 +10,9 @@ name: Sign Facebook
 # "sha256" pins the exact file. The IPA is never uploaded as an artifact or release.
 #
 # "tweak_commit" (optional) is a full Facebook-Plus commit. The tweak is built from
-# it, in a job without secrets, and replaces FacebookPlus.dylib in the IPA before
-# signing. Nothing else in the IPA changes. Leave it out to sign the IPA as it is.
+# it, in a job without secrets, and replaces FacebookPlus.dylib, FacebookPlus.bundle
+# and FBPNotifyBridge.dylib in the IPA before signing. Nothing else in the IPA
+# changes. Leave it out to sign the IPA as it is.
 #
 # Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
 # account token for the "Apollo Cloud" vault).
@@ -75,17 +76,20 @@ jobs:
         run: |
           set -euo pipefail
           (cd tweak && python3 build.py --rootless --no-ipa)
+          make -C tweak/FBPNotifyBridge/src FINALPACKAGE=1
           dpkg-deb -x tweak/packages/*-rootless.deb unpacked
           mkdir -p out
           cp "$(find unpacked -name FacebookPlus.dylib)" out/
-          sha256sum out/FacebookPlus.dylib
+          cp -r "$(find unpacked -type d -name FacebookPlus.bundle)" out/
+          cp tweak/FBPNotifyBridge/src/.theos/obj/FBPNotifyBridge.dylib out/
+          sha256sum out/*.dylib
 
       - name: Hand the tweak to the signing job
         if: steps.request.outputs.commit != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: facebook-plus-dylib
-          path: out/FacebookPlus.dylib
+          name: facebook-plus-tweak
+          path: out
           if-no-files-found: error
           retention-days: 1
 
@@ -154,12 +158,12 @@ jobs:
         if: needs.build-tweak.outputs.commit != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: facebook-plus-dylib
+          name: facebook-plus-tweak
           path: ${{ runner.temp }}/tweak
 
       - name: Put the built tweak in the IPA
         if: needs.build-tweak.outputs.commit != ''
-        run: python cloud/replace_tweak.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --dylib "$RUNNER_TEMP/tweak/FacebookPlus.dylib"
+        run: python cloud/replace_tweak.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --built "$RUNNER_TEMP/tweak"
 
       - name: Get the certificate and profile
         run: python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"

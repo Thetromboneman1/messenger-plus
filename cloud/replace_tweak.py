@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""Replace the tweak dylib that is already injected in an IPA, and nothing else.
+"""Replace the tweak that is already injected in an IPA, and nothing else.
 
-    python3 cloud/replace_tweak.py --ipa unsigned.ipa --dylib FacebookPlus.dylib
+    python3 cloud/replace_tweak.py --ipa unsigned.ipa --built DIR
 
-The dylib must already be in Payload/*.app/Frameworks under the same name: the
-app's load command stays as it is, so a new file would never be loaded.
+DIR holds what one Facebook-Plus commit builds:
+
+    FacebookPlus.dylib    the tweak
+    FacebookPlus.bundle/  its translations, icons and font
+    FBPNotifyBridge.dylib the notification extension's shim
+
+The dylibs must already be in the IPA under the same names: the load commands
+that name them stay as they are, so a new file would never be loaded. Bundle
+files are replaced or added; none is removed.
 """
 from __future__ import annotations
 
 import argparse
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,44 +24,80 @@ import zipfile
 from pathlib import Path
 
 MACHO_64 = b"\xcf\xfa\xed\xfe"
+APP = r"Payload/[^/]+\.app"
+# Theos links this path, which a sideloaded device doesn't have. The app's own
+# Frameworks folder does, and every binary here finds it through @rpath.
+SUBSTRATE = b"/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"
+SUBSTRATE_RPATH = b"@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 
 
 def fail(message: str) -> None:
     sys.exit(f"::error title=Replace the tweak::{message}")
 
 
+def read_dylib(path: Path) -> bytes:
+    if not path.is_file():
+        fail(f"{path.name} wasn't built.")
+    data = path.read_bytes()
+    if data[:4] != MACHO_64:
+        fail(f"{path.name} isn't a 64-bit Mach-O.")
+    # Only the load command: NUL-terminated and padded, so a shorter path fits.
+    size = 32 + int.from_bytes(data[20:24], "little")
+    header = data[:size].replace(SUBSTRATE + b"\0", SUBSTRATE_RPATH.ljust(len(SUBSTRATE) + 1, b"\0"))
+    if b"/Library/Frameworks/CydiaSubstrate" in header:
+        fail(f"{path.name} still links CydiaSubstrate by an absolute path.")
+    return header + data[size:]
+
+
+def only(names: list[str], pattern: str, what: str) -> str:
+    found = [name for name in names if re.fullmatch(pattern, name)]
+    if len(found) != 1:
+        fail(f"Expected one {what} in the app, found {len(found)}.")
+    return found[0]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ipa", required=True)
-    parser.add_argument("--dylib", required=True)
+    parser.add_argument("--built", required=True)
     args = parser.parse_args()
-    ipa, dylib = Path(args.ipa).resolve(), Path(args.dylib)
-    new = dylib.read_bytes()
-    if new[:4] != MACHO_64:
-        fail(f"{dylib.name} isn't a 64-bit Mach-O.")
+    ipa, built = Path(args.ipa).resolve(), Path(args.built)
 
     with zipfile.ZipFile(ipa) as archive:
         before = {i.filename: i.CRC for i in archive.infolist()}
-    pattern = re.compile(rf"Payload/[^/]+\.app/Frameworks/{re.escape(dylib.name)}")
-    targets = [name for name in before if pattern.fullmatch(name)]
-    if len(targets) != 1:
-        fail(f"Expected one {dylib.name} in the app's Frameworks, found {len(targets)}.")
-    target = targets[0]
+    names = list(before)
+
+    tweak = only(names, rf"{APP}/Frameworks/FacebookPlus\.dylib", "FacebookPlus.dylib")
+    bridge = only(names, rf"{APP}/PlugIns/NotificationServiceExtension\.appex/FBPNotifyBridge\.dylib",
+                  "FBPNotifyBridge.dylib")
+    strings = only(names, rf"{APP}/FacebookPlus\.bundle/Base\.lproj/Localizable\.strings", "FacebookPlus.bundle")
+    bundle = strings.removesuffix("Base.lproj/Localizable.strings")
+
+    new = {tweak: read_dylib(built / "FacebookPlus.dylib"), bridge: read_dylib(built / "FBPNotifyBridge.dylib")}
+    source = built / "FacebookPlus.bundle"
+    if not (source / "Base.lproj/Localizable.strings").is_file():
+        fail("The built FacebookPlus.bundle has no Base translations.")
+    for path in sorted(source.rglob("*")):
+        if path.is_file():
+            new[bundle + path.relative_to(source).as_posix()] = path.read_bytes()
 
     with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp) / target
-        copy.parent.mkdir(parents=True)
-        shutil.copyfile(dylib, copy)
-        copy.chmod(0o755)
-        subprocess.run(["zip", "-q", str(ipa), target], cwd=tmp, check=True)
+        for name, data in new.items():
+            copy = Path(tmp) / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(data)
+            copy.chmod(0o755 if name.endswith(".dylib") else 0o644)
+        subprocess.run(["zip", "-q", "-D", str(ipa), "-@"], cwd=tmp, check=True, text=True, input="\n".join(new) + "\n")
 
     with zipfile.ZipFile(ipa) as archive:
         after = {i.filename: i.CRC for i in archive.infolist()}
-        if archive.read(target) != new:
-            fail("The IPA doesn't hold the new dylib.")
-    if before.keys() != after.keys() or any(before[n] != after[n] for n in before if n != target):
-        fail("Something other than the dylib changed in the IPA.")
-    print(f"Replaced {target}; the other {len(after) - 1} entries are unchanged.")
+        if any(archive.read(name) != data for name, data in new.items()):
+            fail("The IPA doesn't hold the new files.")
+    if after.keys() != before.keys() | new.keys() or any(before[n] != after[n] for n in before if n not in new):
+        fail("Something other than the tweak changed in the IPA.")
+    changed = [n for n in new if n in before and before[n] != after[n]]
+    print(f"Replaced {len(changed)} files and added {len(after) - len(before)}; "
+          f"the other {len(before) - len(changed)} entries are unchanged.")
     return 0
 
 
