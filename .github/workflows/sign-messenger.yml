@@ -12,6 +12,8 @@ name: Sign Messenger
 # Optional "bundle_id" and "app_name" sign it as a separate app that installs
 # next to the App Store Messenger, which then keeps receiving notifications (this
 # certificate can't: see cloud/sign_linux.py). Without them it replaces Messenger.
+# Optional "push": true, with "bundle_id", signs with a distribution certificate
+# and the notification entitlements. Meta's servers still don't push to that ID.
 #
 # Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
 # account token for the "Apollo Cloud" vault).
@@ -86,7 +88,11 @@ jobs:
           }
 
       - name: Get the certificate and profile
-        run: python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
+        run: |
+          set -euo pipefail
+          PUSH_ID="$(python -c 'import json,sys; r=json.load(open(sys.argv[1])); print(r["bundle_id"] if r.get("push") else "")' .github/cloud-requests/sign-messenger.json)"
+          python cloud/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing" \
+            --push-bundle-id="$PUSH_ID"
 
       - name: Sign the IPA
         run: |
@@ -99,7 +105,13 @@ jobs:
             --bundle-id="$BUNDLE_ID" --name="$APP_NAME"
 
       - name: Check the signed IPA
-        run: python cloud/check_signed.py "$RUNNER_TEMP/signed.ipa" --apple
+        run: |
+          set -euo pipefail
+          if [[ -f "$RUNNER_TEMP/signing/app.mobileprovision" ]]; then
+            python cloud/check_signed.py "$RUNNER_TEMP/signed.ipa" --apple --push
+          else
+            python cloud/check_signed.py "$RUNNER_TEMP/signed.ipa" --apple
+          fi
 
       - name: Publish to the install page
         run: |

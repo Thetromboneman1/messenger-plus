@@ -110,7 +110,12 @@ def main() -> int:
     sdir = Path(args.signing_dir)
     prov = sdir / "profile.mobileprovision"
     profile = profile_plist(prov)
-    print(f"  profile grants: {', '.join(sorted(profile['Entitlements']))}", flush=True)
+    # Signing for push gives the app its own profile; the extensions keep the wildcard one.
+    app_prov = sdir / "app.mobileprovision"
+    if not app_prov.is_file():
+        app_prov = prov
+    app_profile = profile_plist(app_prov)
+    print(f"  profile grants: {', '.join(sorted(app_profile['Entitlements']))}", flush=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -138,9 +143,10 @@ def main() -> int:
         for framework in sorted(app.rglob("*.framework"), key=lambda p: -len(p.parts)):
             sign(framework)
         for bundle in [*sorted((app / "PlugIns").glob("*.appex")), app]:
-            shutil.copyfile(prov, bundle / "embedded.mobileprovision")
+            is_app = bundle == app
+            shutil.copyfile(app_prov if is_app else prov, bundle / "embedded.mobileprovision")
             info = plistlib.loads((bundle / "Info.plist").read_bytes())
-            sign(bundle, entitlements(profile, info["CFBundleIdentifier"]))
+            sign(bundle, entitlements(app_profile if is_app else profile, info["CFBundleIdentifier"]))
 
         out = Path(args.out).resolve()
         out.unlink(missing_ok=True)

@@ -26,6 +26,11 @@ The profile copies the app ID and devices of an existing development profile
 on your account (the one your Mac-signed builds use), so the cloud build has
 the same identity and installs over the existing Apollo, keeping its data.
 
+With `--push-bundle-id`, the app is signed for push instead: an explicit app ID
+with the notification capabilities, an Apple Distribution certificate (item
+"Distribution Certificate") and ad hoc profiles. The app's own profile is
+app.mobileprovision; its extensions use the wildcard profile.mobileprovision.
+
 Nothing here prints secrets, device names or UDIDs: Actions logs on a public
 fork are public.
 """
@@ -53,7 +58,11 @@ from typing import Any, Callable
 ASC_BASE = "https://api.appstoreconnect.apple.com"
 CERT_ITEM = "Signing Certificate"
 KEY_ITEM = "ASC API Key"
+DIST_CERT_ITEM = "Distribution Certificate"
 PROFILE_NAME = "Apollo Cloud"
+PUSH_CAPABILITIES = ("PUSH_NOTIFICATIONS", "USERNOTIFICATIONS_COMMUNICATION", "USERNOTIFICATIONS_TIMESENSITIVE")
+PUSH_ENTITLEMENTS = ("aps-environment", "com.apple.developer.usernotifications.communication",
+                     "com.apple.developer.usernotifications.time-sensitive")
 CERT_RENEW_DAYS = 30
 PROFILE_RENEW_DAYS = 14
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -321,8 +330,9 @@ def new_key_and_csr() -> tuple[bytes, str]:
     return key_pem, csr.public_bytes(serialization.Encoding.PEM).decode()
 
 
-def ensure_certificate(api: AscClient, vault: Vault, force_new: bool = False) -> Certificate:
-    item = vault.get(CERT_ITEM)
+def ensure_certificate(api: AscClient, vault: Vault, force_new: bool = False, kind: str = "DEVELOPMENT",
+                       title: str = CERT_ITEM) -> Certificate:
+    item = vault.get(title)
     if item and not force_new:
         cert_id = field_value(item, "certificate_id")
         key_b64 = field_value(item, "private_key_b64")
@@ -335,18 +345,18 @@ def ensure_certificate(api: AscClient, vault: Vault, force_new: bool = False) ->
                 return Certificate(cert_id, base64.b64decode(der_b64), base64.b64decode(key_b64), expires)
             log("Certificate: the stored one is revoked, missing or expires within "
                 f"{CERT_RENEW_DAYS} days; making a new one.")
-    log("Certificate: creating a new Apple Development certificate for cloud builds.")
+    log(f"Certificate: creating a new Apple {kind.capitalize()} certificate for cloud builds.")
     key_pem, csr_pem = new_key_and_csr()
     created = api.request("POST", "/v1/certificates", {"data": {
         "type": "certificates",
-        "attributes": {"certificateType": "DEVELOPMENT", "csrContent": csr_pem},
+        "attributes": {"certificateType": kind, "csrContent": csr_pem},
     }})["data"]
     attrs = created["attributes"]
     cert = Certificate(created["id"], base64.b64decode(attrs["certificateContent"]), key_pem,
                        parse_apple_date(attrs.get("expirationDate")))
     # Save before anything else can fail, so a later failure never strands a
     # certificate whose private key exists nowhere.
-    vault.save(CERT_ITEM, {
+    vault.save(title, {
         "certificate_id": cert.asc_id,
         "certificate_b64": base64.b64encode(cert.der).decode(),
         "private_key_b64": base64.b64encode(cert.private_key_pem).decode(),
@@ -411,9 +421,9 @@ def is_wildcard(pattern: str | None) -> bool:
     return bool(pattern) and (pattern == "*" or pattern.endswith(".*"))
 
 
-def list_profiles(api: AscClient) -> list[ProfileInfo]:
+def list_profiles(api: AscClient, kind: str = "IOS_APP_DEVELOPMENT") -> list[ProfileInfo]:
     data, included = api.get_all(
-        "/v1/profiles?filter[profileType]=IOS_APP_DEVELOPMENT&include=bundleId,devices,certificates"
+        f"/v1/profiles?filter[profileType]={kind}&include=bundleId,devices,certificates"
         "&limit=200&limit[devices]=50&limit[certificates]=50")
     bundles = {i["id"]: i["attributes"].get("identifier") for i in included if i.get("type") == "bundleIds"}
     profiles = []
@@ -497,22 +507,50 @@ def resolve_target(api: AscClient, app_bundle: str, mirror_prefix: str) -> Profi
     return ProfileTarget(profiles, bundle_id, identifier, devices)
 
 
-def ensure_profile(api: AscClient, cert: Certificate, target: ProfileTarget) -> ProfileInfo:
+def profile_entitlements(content: str | None) -> dict:
+    match = re.search(rb"<\?xml.*?</plist>", base64.b64decode(content or ""), re.S)
+    return plistlib.loads(match.group(0)).get("Entitlements", {}) if match else {}
+
+
+def ensure_push_app_id(api: AscClient, identifier: str, name: str) -> str:
+    """The explicit app ID with every notification capability on; returns its App Store Connect ID."""
+    data, _ = api.get_all("/v1/bundleIds?limit=200")
+    found = next((b["id"] for b in data if b["attributes"].get("identifier") == identifier), None)
+    if not found:
+        found = api.request("POST", "/v1/bundleIds", {"data": {
+            "type": "bundleIds", "attributes": {"identifier": identifier, "name": name, "platform": "IOS"},
+        }})["data"]["id"]
+        log(f"App ID: registered {identifier}.")
+    caps, _ = api.get_all(f"/v1/bundleIds/{found}/bundleIdCapabilities")
+    enabled = {c["attributes"].get("capabilityType") for c in caps}
+    for capability in PUSH_CAPABILITIES:
+        if capability not in enabled:
+            api.request("POST", "/v1/bundleIdCapabilities", {"data": {
+                "type": "bundleIdCapabilities", "attributes": {"capabilityType": capability},
+                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": found}}},
+            }})
+            log(f"App ID: turned on {capability}.")
+    return found
+
+
+def ensure_profile(api: AscClient, cert: Certificate, target: ProfileTarget, name: str = PROFILE_NAME,
+                   kind: str = "IOS_APP_DEVELOPMENT", required: tuple[str, ...] = ()) -> ProfileInfo:
     profiles, bundle_id, identifier, devices = target.profiles, target.bundle_id, target.identifier, target.devices
     cutoff = now_utc() + dt.timedelta(days=PROFILE_RENEW_DAYS)
-    for existing in [p for p in profiles if p.name == PROFILE_NAME]:
+    for existing in [p for p in profiles if p.name == name]:
         fresh = (existing.state == "ACTIVE" and existing.expires and existing.expires > cutoff
                  and cert.asc_id in existing.certificate_ids and existing.bundle_id == bundle_id
-                 and set(devices) <= set(existing.device_ids) and existing.content)
+                 and set(devices) <= set(existing.device_ids) and existing.content
+                 and set(required) <= set(profile_entitlements(existing.content)))
         if fresh:
-            log(f"Profile: reusing '{PROFILE_NAME}' (expires {existing.expires.date()}).")
+            log(f"Profile: reusing '{name}' (expires {existing.expires.date()}).")
             return existing
-        log(f"Profile: replacing stale '{PROFILE_NAME}' profile.")
+        log(f"Profile: replacing stale '{name}' profile.")
         api.request("DELETE", f"/v1/profiles/{existing.asc_id}")
 
     created = api.request("POST", "/v1/profiles", {"data": {
         "type": "profiles",
-        "attributes": {"name": PROFILE_NAME, "profileType": "IOS_APP_DEVELOPMENT"},
+        "attributes": {"name": name, "profileType": kind},
         "relationships": {
             "bundleId": {"data": {"type": "bundleIds", "id": bundle_id}},
             "certificates": {"data": [{"type": "certificates", "id": cert.asc_id}]},
@@ -520,8 +558,11 @@ def ensure_profile(api: AscClient, cert: Certificate, target: ProfileTarget) -> 
         },
     }})["data"]
     attrs = created["attributes"]
-    log(f"Profile: created '{PROFILE_NAME}' for {len(devices)} device(s).")
-    return ProfileInfo(created["id"], attrs.get("name", PROFILE_NAME), attrs.get("uuid", ""),
+    missing = [e for e in required if e not in profile_entitlements(attrs.get("profileContent"))]
+    if missing:
+        raise SetupError(f"Apple's new '{name}' profile doesn't grant {', '.join(missing)}.")
+    log(f"Profile: created '{name}' for {len(devices)} device(s).")
+    return ProfileInfo(created["id"], attrs.get("name", name), attrs.get("uuid", ""),
                        attrs.get("profileState", ""), parse_apple_date(attrs.get("expirationDate")),
                        bundle_id, identifier, list(devices), [cert.asc_id], attrs.get("profileContent"))
 
@@ -555,8 +596,20 @@ def prepare(args: argparse.Namespace) -> int:
     app = ipa_bundle_info(Path(args.ipa))
     log(f"App: {app['title']} {app['version']} ({app['build']}), bundle ID {app['bundle_id']}.")
     target = resolve_target(api, app["bundle_id"], args.mirror_profile)
-    cert = ensure_certificate(api, vault, force_new=args.new_certificate)
-    profile = ensure_profile(api, cert, target)
+    if args.push_bundle_id:
+        if not is_wildcard(target.identifier):
+            raise SetupError("Signing with push needs a wildcard app ID for the app's extensions.")
+        app_id = ensure_push_app_id(api, args.push_bundle_id, args.push_name)
+        cert = ensure_certificate(api, vault, args.new_certificate, "DISTRIBUTION", DIST_CERT_ITEM)
+        adhoc = list_profiles(api, "IOS_APP_ADHOC")
+        explicit = ProfileTarget(adhoc, app_id, args.push_bundle_id, target.devices)
+        push = ensure_profile(api, cert, explicit, f"{args.push_name} Push", "IOS_APP_ADHOC", PUSH_ENTITLEMENTS)
+        (out / "app.mobileprovision").write_bytes(base64.b64decode(push.content or ""))
+        target.profiles = adhoc
+        profile = ensure_profile(api, cert, target, f"{args.push_name} Extensions", "IOS_APP_ADHOC")
+    else:
+        cert = ensure_certificate(api, vault, force_new=args.new_certificate)
+        profile = ensure_profile(api, cert, target)
     if not profile.content:
         raise SetupError("App Store Connect returned the profile without its content.")
     (out / "profile.mobileprovision").write_bytes(base64.b64decode(profile.content))
@@ -586,6 +639,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mirror-profile", default=os.environ.get("APOLLO_MIRROR_PROFILE", "952abaf9"),
                    help="UUID prefix of the existing profile whose app ID and devices to copy")
     p.add_argument("--new-certificate", action="store_true", help="make a new certificate even if one is valid")
+    p.add_argument("--push-bundle-id", default="", help="sign for push, with this explicit app ID")
+    p.add_argument("--push-name", default="Messenger Plus", help="name of that app ID and its profiles")
     args = parser.parse_args(argv)
     try:
         return prepare(args)

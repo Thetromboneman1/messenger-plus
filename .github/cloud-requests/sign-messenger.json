@@ -3,6 +3,7 @@
   "sha256": "48ff340752c18092b82db4693729d265e4da2e5d52d1c1b4e78a68066a7bc27b",
   "bundle_id": "com.messengerplus.app",
   "app_name": "Messenger Plus",
-  "note": "Messenger 591.0.0 with Messenger Plus, as a separate app",
-  "requested_at": "2026-12-29T00:52Z"
+  "push": true,
+  "note": "Messenger 591.0.0 with Messenger Plus, signed with push",
+  "requested_at": "2026-12-29T02:24Z"
 }
