@@ -40,15 +40,15 @@ class FakeApi:
 
 
 class PushAppId(unittest.TestCase):
-    def test_registers_the_id_and_turns_on_all_three(self) -> None:
+    def test_registers_the_id_and_turns_on_push(self) -> None:
         api = FakeApi(app_ids=["*", APP + ".other"])
         self.assertEqual(a.ensure_push_app_id(api, APP, "Plus"), "new")
         self.assertEqual(api.writes[0][2]["data"]["attributes"]["identifier"], APP)
         self.assertEqual([w[2]["data"]["attributes"]["capabilityType"] for w in api.writes[1:]],
-                         ["PUSH_NOTIFICATIONS", "USERNOTIFICATIONS_COMMUNICATION", "USERNOTIFICATIONS_TIMESENSITIVE"])
+                         ["PUSH_NOTIFICATIONS"])
 
     def test_a_second_run_changes_nothing(self) -> None:
-        api = FakeApi(app_ids=[APP], caps=a.PUSH_CAPABILITIES)
+        api = FakeApi(app_ids=[APP], caps=["PUSH_NOTIFICATIONS"])
         self.assertEqual(a.ensure_push_app_id(api, APP, "Plus"), "id-" + APP)
         self.assertEqual(api.writes, [])
 
@@ -63,7 +63,7 @@ class PushProfile(unittest.TestCase):
 
     def ensure(self, api, profiles):
         return a.ensure_profile(api, self.cert, a.ProfileTarget(profiles, "bid", APP, ["d1"]), name="Push",
-                                kind="IOS_APP_ADHOC", required=a.PUSH_ENTITLEMENTS)
+                                kind="IOS_APP_ADHOC", required=("aps-environment",))
 
     def test_makes_an_ad_hoc_profile(self) -> None:
         api = FakeApi()
@@ -74,6 +74,12 @@ class PushProfile(unittest.TestCase):
         api = FakeApi()
         self.assertEqual(self.ensure(api, [self.existing(PUSH_ENTS)]).asc_id, "old")
         self.assertEqual(api.writes, [])
+
+    def test_replaces_one_apple_invalidated(self) -> None:
+        # Switching another capability on at developer.apple.com does this.
+        api = FakeApi()
+        self.ensure(api, [self.existing(PUSH_ENTS, state="INVALID")])
+        self.assertEqual([m for m, _, _ in api.writes], ["DELETE", "POST"])
 
     def test_replaces_one_made_before_push_was_on_and_leaves_others(self) -> None:
         api = FakeApi()

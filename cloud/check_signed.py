@@ -8,7 +8,7 @@ verifies against it, only main executables carry entitlements (XML and DER) and
 the main-binary flag, and the app ID matches the bundle. For every bundle: the
 resource seal matches Info.plist and every file. --apple also requires Apple's
 intermediate certificate in each signature. --push requires the app to be signed
-for production push with the notification entitlements.
+for production push.
 """
 from __future__ import annotations
 
@@ -129,10 +129,9 @@ def main() -> int:
             ents = done[execs[app]]["ents"]
             if ents.get("aps-environment") != "production" or ents.get("get-task-allow"):
                 fail("The app isn't signed for production push.")
-            for name in ("communication", "time-sensitive"):
-                if not ents.get(f"com.apple.developer.usernotifications.{name}"):
-                    fail(f"The app is missing the {name} notifications entitlement.")
-            print("Push check passed: production push, communication and time-sensitive notifications.")
+            extra = [n for n in ("communication", "time-sensitive")
+                     if ents.get(f"com.apple.developer.usernotifications.{n}")]
+            print(f"Push check passed: production push; also granted: {', '.join(extra) or 'nothing'}.")
         for dylib in sorted(app.rglob("*.dylib")):
             done[dylib] = check_macho(dylib, False, apple, root, {})
         for path in app.rglob("*"):

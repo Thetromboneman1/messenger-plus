@@ -27,7 +27,7 @@ on your account (the one your Mac-signed builds use), so the cloud build has
 the same identity and installs over the existing Apollo, keeping its data.
 
 With `--push-bundle-id`, the app is signed for push instead: an explicit app ID
-with the notification capabilities, an Apple Distribution certificate (item
+with push notifications, an Apple Distribution certificate (item
 "Distribution Certificate") and ad hoc profiles. The app's own profile is
 app.mobileprovision; its extensions use the wildcard profile.mobileprovision.
 
@@ -60,9 +60,6 @@ CERT_ITEM = "Signing Certificate"
 KEY_ITEM = "ASC API Key"
 DIST_CERT_ITEM = "Distribution Certificate"
 PROFILE_NAME = "Apollo Cloud"
-PUSH_CAPABILITIES = ("PUSH_NOTIFICATIONS", "USERNOTIFICATIONS_COMMUNICATION", "USERNOTIFICATIONS_TIMESENSITIVE")
-PUSH_ENTITLEMENTS = ("aps-environment", "com.apple.developer.usernotifications.communication",
-                     "com.apple.developer.usernotifications.time-sensitive")
 CERT_RENEW_DAYS = 30
 PROFILE_RENEW_DAYS = 14
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -513,7 +510,12 @@ def profile_entitlements(content: str | None) -> dict:
 
 
 def ensure_push_app_id(api: AscClient, identifier: str, name: str) -> str:
-    """The explicit app ID with every notification capability on; returns its App Store Connect ID."""
+    """The explicit app ID with push on; returns its App Store Connect ID.
+
+    Apple's API can't switch on communication or time-sensitive notifications.
+    Tick those at developer.apple.com under Identifiers; Apple then marks the
+    profile invalid, so the next run makes one that grants them.
+    """
     data, _ = api.get_all("/v1/bundleIds?limit=200")
     found = next((b["id"] for b in data if b["attributes"].get("identifier") == identifier), None)
     if not found:
@@ -522,14 +524,12 @@ def ensure_push_app_id(api: AscClient, identifier: str, name: str) -> str:
         }})["data"]["id"]
         log(f"App ID: registered {identifier}.")
     caps, _ = api.get_all(f"/v1/bundleIds/{found}/bundleIdCapabilities")
-    enabled = {c["attributes"].get("capabilityType") for c in caps}
-    for capability in PUSH_CAPABILITIES:
-        if capability not in enabled:
-            api.request("POST", "/v1/bundleIdCapabilities", {"data": {
-                "type": "bundleIdCapabilities", "attributes": {"capabilityType": capability},
-                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": found}}},
-            }})
-            log(f"App ID: turned on {capability}.")
+    if not any(c["attributes"].get("capabilityType") == "PUSH_NOTIFICATIONS" for c in caps):
+        api.request("POST", "/v1/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities", "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": found}}},
+        }})
+        log("App ID: turned on push notifications.")
     return found
 
 
@@ -603,7 +603,7 @@ def prepare(args: argparse.Namespace) -> int:
         cert = ensure_certificate(api, vault, args.new_certificate, "DISTRIBUTION", DIST_CERT_ITEM)
         adhoc = list_profiles(api, "IOS_APP_ADHOC")
         explicit = ProfileTarget(adhoc, app_id, args.push_bundle_id, target.devices)
-        push = ensure_profile(api, cert, explicit, f"{args.push_name} Push", "IOS_APP_ADHOC", PUSH_ENTITLEMENTS)
+        push = ensure_profile(api, cert, explicit, f"{args.push_name} Push", "IOS_APP_ADHOC", ("aps-environment",))
         (out / "app.mobileprovision").write_bytes(base64.b64decode(push.content or ""))
         target.profiles = adhoc
         profile = ensure_profile(api, cert, target, f"{args.push_name} Extensions", "IOS_APP_ADHOC")

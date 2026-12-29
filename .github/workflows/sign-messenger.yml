@@ -13,7 +13,7 @@ name: Sign Messenger
 # next to the App Store Messenger, which then keeps receiving notifications (this
 # certificate can't: see cloud/sign_linux.py). Without them it replaces Messenger.
 # Optional "push": true, with "bundle_id", signs with a distribution certificate
-# and the notification entitlements. Meta's servers still don't push to that ID.
+# and the push entitlement. Meta's servers still don't push to that ID.
 #
 # Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
 # account token for the "Apollo Cloud" vault).
