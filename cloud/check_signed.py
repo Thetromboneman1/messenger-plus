@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Check a signed IPA the way iOS will, without a Mac.
 
-    python3 cloud/check_signed.py signed.ipa [--apple]
+    python3 cloud/check_signed.py signed.ipa [--apple] [--push]
 
 For every Mach-O: page hashes match the code directory, the CMS signature
 verifies against it, only main executables carry entitlements (XML and DER) and
 the main-binary flag, and the app ID matches the bundle. For every bundle: the
 resource seal matches Info.plist and every file. --apple also requires Apple's
-intermediate certificate in each signature.
+intermediate certificate in each signature. --push requires the app to be signed
+for production push.
 """
 from __future__ import annotations
 
@@ -124,6 +125,13 @@ def main() -> int:
                     fail(f"{bundle.name}: the app ID doesn't match the bundle ID.")
                 if not (bundle / "embedded.mobileprovision").is_file():
                     fail(f"{bundle.name}: no provisioning profile.")
+        if "--push" in sys.argv[2:]:
+            ents = done[execs[app]]["ents"]
+            if ents.get("aps-environment") != "production" or ents.get("get-task-allow"):
+                fail("The app isn't signed for production push.")
+            extra = [n for n in ("communication", "time-sensitive")
+                     if ents.get(f"com.apple.developer.usernotifications.{n}")]
+            print(f"Push check passed: production push; also granted: {', '.join(extra) or 'nothing'}.")
         for dylib in sorted(app.rglob("*.dylib")):
             done[dylib] = check_macho(dylib, False, apple, root, {})
         for path in app.rglob("*"):
