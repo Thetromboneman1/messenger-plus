@@ -10,7 +10,9 @@ provisioning profile with the wildcard app ID made concrete.
 --bundle-id and --name turn the IPA into a separate app that installs next to
 the App Store one. That is the way to get notifications with this account's own
 certificate: a wildcard app ID can't have push, and Meta only pushes to its own
-app ID, so the App Store app has to stay installed to receive them.
+app ID, so the App Store app has to stay installed to receive them. Apple won't
+register Meta's ID to another account (409, "An App ID with Identifier
+'com.facebook.Messenger' is not available"; tried 2026-12-29).
 """
 from __future__ import annotations
 
