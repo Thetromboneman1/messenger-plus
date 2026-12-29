@@ -9,6 +9,10 @@ name: Sign Messenger
 # the request carries it encrypted ("url_sealed", see cloud/sealed_link.py), and
 # "sha256" pins the exact file. The IPA is never uploaded as an artifact or release.
 #
+# Optional "bundle_id" and "app_name" sign it as a separate app that installs
+# next to the App Store Messenger, which then keeps receiving notifications (this
+# certificate can't: see cloud/sign_linux.py). Without them it replaces Messenger.
+#
 # Needs the repository secret OP_CLOUD_SIGNING_TOKEN (a 1Password service
 # account token for the "Apollo Cloud" vault).
 
@@ -86,8 +90,13 @@ jobs:
 
       - name: Sign the IPA
         run: |
+          set -euo pipefail
+          field() { python -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' .github/cloud-requests/sign-messenger.json "$1"; }
+          BUNDLE_ID="$(field bundle_id)"
+          APP_NAME="$(field app_name)"
           python cloud/sign_linux.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" \
-            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa"
+            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa" \
+            --bundle-id="$BUNDLE_ID" --name="$APP_NAME"
 
       - name: Check the signed IPA
         run: python cloud/check_signed.py "$RUNNER_TEMP/signed.ipa" --apple
@@ -96,7 +105,9 @@ jobs:
         run: |
           set -euo pipefail
           NOTE="$(python -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("note",""))[:160])' .github/cloud-requests/sign-messenger.json)"
+          TITLE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("app_name") or "Messenger")' .github/cloud-requests/sign-messenger.json)"
           python cloud/install_page.py publish \
+            --title="$TITLE" \
             --ipa "$RUNNER_TEMP/signed.ipa" \
             --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
             --note "$NOTE" \
