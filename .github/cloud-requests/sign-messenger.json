@@ -4,6 +4,6 @@
   "bundle_id": "com.messengerplus.app",
   "app_name": "Messenger Plus",
   "push": true,
-  "note": "Messenger 591.0.0 with Messenger Plus, signed with push",
-  "requested_at": "2026-12-29T02:25:51Z"
+  "note": "Messenger 591.0.0 with Messenger Plus, all notification permissions",
+  "requested_at": "2026-12-29T02:44:40Z"
 }
