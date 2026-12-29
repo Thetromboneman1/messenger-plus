@@ -41,12 +41,29 @@ def entitlements(profile: dict, bundle_id: str) -> dict:
 
 
 BUNDLE_ID = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+DISPLAY_NAME = re.compile(r'((?<!\w)"?CFBundleDisplayName"?\s*=\s*)"(?:[^"\\]|\\.)*"', re.S)
 
 
 def edit_plist(path: Path, changes: dict) -> None:
     raw = path.read_bytes()
     fmt = plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML
     path.write_bytes(plistlib.dumps({**plistlib.loads(raw), **changes}, fmt=fmt))
+
+
+def rename_strings(path: Path, name: str) -> bool:
+    """Set the app name in an InfoPlist.strings (a plist or "key" = "value"; text), if it has one."""
+    raw = path.read_bytes()
+    try:
+        found = "CFBundleDisplayName" in plistlib.loads(raw)
+    except plistlib.InvalidFileException:
+        encoding = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+        text, count = DISPLAY_NAME.subn(lambda m: f'{m[1]}"{name}"', raw.decode(encoding))
+        if count:
+            path.write_bytes(text.encode(encoding))
+        return bool(count)
+    if found:
+        edit_plist(path, {"CFBundleDisplayName": name})
+    return found
 
 
 def rename_app(app: Path, bundle_id: str, name: str | None) -> None:
@@ -56,6 +73,8 @@ def rename_app(app: Path, bundle_id: str, name: str | None) -> None:
     """
     if not BUNDLE_ID.fullmatch(bundle_id):
         sys.exit("::error title=Sign::The new bundle ID isn't a valid explicit bundle ID.")
+    if name and re.search(r'["\\\x00-\x1f]', name):
+        sys.exit("::error title=Sign::The app name can't contain quotes, backslashes or control characters.")
     old = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     changes = {}
     for appex in sorted((app / "PlugIns").glob("*.appex")):
@@ -67,17 +86,12 @@ def rename_app(app: Path, bundle_id: str, name: str | None) -> None:
     changes[app / "Info.plist"] = {"CFBundleIdentifier": bundle_id}
     if name:
         changes[app / "Info.plist"]["CFBundleDisplayName"] = name
-        for strings in sorted(app.glob("*.lproj/InfoPlist.strings")):  # these win over Info.plist
-            try:
-                localized = plistlib.loads(strings.read_bytes())
-            except plistlib.InvalidFileException:
-                print(f"  {strings.relative_to(app)} isn't a plist; its app name is unchanged", flush=True)
-                continue
-            if "CFBundleDisplayName" in localized:
-                changes[strings] = {"CFBundleDisplayName": name}
     for path, values in changes.items():
         edit_plist(path, values)
     print(f"  separate app: {old} -> {bundle_id}", flush=True)
+    if name:  # localized names win over Info.plist
+        renamed = sum(rename_strings(f, name) for f in sorted(app.glob("*.lproj/InfoPlist.strings")))
+        print(f"  named '{name}', also in {renamed} localization(s)", flush=True)
 
 
 def main() -> int:

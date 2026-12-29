@@ -53,6 +53,25 @@ class RenameApp(unittest.TestCase):
                          {"CFBundleDisplayName": "Messenger Plus", "Other": "kept"})
         self.assertEqual(self.read("fr.lproj/InfoPlist.strings"), {"Other": "kept"})
 
+    def test_name_changes_in_text_strings_files(self) -> None:
+        # Messenger ships these as text, not plists.
+        for encoding in ("utf-8", "utf-16"):
+            for key in ('"CFBundleDisplayName"', "CFBundleDisplayName"):
+                with self.subTest(encoding=encoding, key=key):
+                    path = self.app / "de.lproj/InfoPlist.strings"
+                    path.parent.mkdir(exist_ok=True)
+                    text = '/* Name */\n%s = "Mess\\"enger";\n"NSCameraUsageDescription" = "Für Fotos";\n'
+                    path.write_bytes((text % key).encode(encoding))
+                    rename_app(self.app, "com.example.plus", 'Plus')
+                    self.assertEqual(path.read_bytes().decode(encoding),
+                                     (text % key).replace('Mess\\"enger', "Plus"))
+                    self.write("Info.plist", {"CFBundleIdentifier": OLD})
+                    self.write("PlugIns/Share.appex/Info.plist", {"CFBundleIdentifier": OLD + ".Share"})
+
+    def test_refuses_a_name_that_would_break_the_strings_files(self) -> None:
+        with self.assertRaises(SystemExit):
+            rename_app(self.app, NEW, 'A "quoted" name')
+
     def test_refuses_an_extension_outside_the_app_id(self) -> None:
         # iOS won't install an extension whose ID doesn't start with the app's.
         self.write("PlugIns/Odd.appex/Info.plist", {"CFBundleIdentifier": "com.other.Odd"})
